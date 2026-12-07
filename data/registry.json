@@ -1,0 +1,42 @@
+{
+  "as_of": "2026-12-07",
+  "documents": [
+    {"id": "01", "file": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf", "authority": "SEBI", "ref": "SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/0000013", "date": "2025-02-04", "kind": "circular", "title": "Safer participation of retail investors in algorithmic trading", "status": "in_force"},
+    {"id": "02", "file": "02_SEBI_2025-09-30_Glide-Path.pdf", "authority": "SEBI", "ref": "SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/132", "date": "2025-09-30", "kind": "circular", "title": "Extension of timeline for implementation of the retail algo circular", "status": "in_force"},
+    {"id": "03", "file": "03_NSE_2025-05-05_Implementation-Standards.pdf", "authority": "NSE", "ref": "NSE/INVG/67858", "date": "2025-05-05", "kind": "circular", "title": "Implementation standards for safer participation of retail investors in algorithmic trading", "status": "in_force"},
+    {"id": "04", "file": "04_NSE_2025-07-22_Retail-Algo-Covering-Circular.pdf", "authority": "NSE", "ref": "NSE/INVG/69255", "date": "2025-07-22", "kind": "circular", "title": "Detailed operational modalities (covering circular)", "status": "in_force"},
+    {"id": "05", "file": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf", "authority": "NSE", "ref": "NSE/INVG/69255 Annexure I", "date": "2025-07-22", "kind": "annexure", "title": "Operational modalities for retail algo trading", "status": "partly_amended"},
+    {"id": "06", "file": "06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.docx", "authority": "NSE", "ref": "NSE/INVG/69255 Annexure 2", "date": "2025-07-22", "kind": "annexure", "title": "Criteria for empanelment of algo providers", "status": "partly_amended"},
+    {"id": "07", "file": "07_NSE_2025-07-22_Annexure-9_Client-Terms.docx", "authority": "NSE", "ref": "NSE/INVG/69255 Annexure 9", "date": "2025-07-22", "kind": "annexure", "title": "Terms for clients", "status": "in_force"},
+    {"id": "08", "file": "08_NSE_2025-09-19_Corrigendum.pdf", "authority": "NSE", "ref": "NSE/INVG/70309", "date": "2025-09-19", "kind": "corrigendum", "title": "Corrigendum to the detailed operational modalities", "status": "in_force"},
+    {"id": "09", "file": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf", "authority": "NSE", "ref": "FAQ", "date": "2025-11-03", "kind": "faq", "title": "FAQs on safer participation of retail investors in algorithmic trading", "status": "in_force"},
+    {"id": "10", "file": "10_NSE_2025-04-29_Trading-Software-Circular.pdf", "authority": "NSE", "ref": "NSE/MSD/67753", "date": "2025-04-29", "kind": "circular", "title": "Consolidated circular for Non-Neat Frontend (NNF) facility", "status": "superseded"},
+    {"id": "11", "file": "11_NSE_2026-04-30_Trading-Software-Circular.pdf", "authority": "NSE", "ref": "NSE/INVG/73992", "date": "2026-04-30", "kind": "circular", "title": "Consolidated circular for Non-Neat Frontend (NNF) facility", "status": "in_force"},
+    {"id": "12", "file": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf", "authority": "NSE", "ref": "NSE/INSP/77559", "date": "2026-11-20", "kind": "circular", "title": "Compliance with retail algo guidelines: tech-savvy retail investors and static IP", "status": "in_force"},
+    {"id": "13", "file": "13_SEBI_RA-Regulations_as-of-2025-11-25.pdf", "authority": "SEBI", "ref": "SEBI (Research Analysts) Regulations, 2014, amended upto 2025-11-25", "date": "2025-11-25", "kind": "regulation", "title": "Research Analysts Regulations (older compiled version)", "status": "superseded"},
+    {"id": "14", "file": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf", "authority": "SEBI", "ref": "SEBI (Research Analysts) Regulations, 2014, amended upto 2026-10-10", "date": "2026-10-10", "kind": "regulation", "title": "Research Analysts Regulations (latest compiled version)", "status": "in_force"},
+    {"id": "15", "file": "15_SEBI_2026-02-06_RA-Master-Circular.pdf", "authority": "SEBI", "ref": "HO/38/12/11(1)2026-MIRSD-POD/I/4360/2026", "date": "2026-02-06", "kind": "master_circular", "title": "Master circular for research analysts", "status": "in_force"},
+    {"id": "16", "file": "16_SEBI_2026-06_Trading-Software-and-2FA.pdf", "authority": "SEBI", "ref": "Master circular chapter 2", "date": "2026-06-01", "kind": "master_circular", "title": "Trading software and technology (internet trading, DMA, algorithmic trading, system audit)", "status": "in_force"}
+  ],
+  "edges": [
+    {"from": "02", "to": "01", "relation": "extends_timeline", "note": "Application moved from 2025-08-01 to 2025-10-01 and then glide path to full applicability on 2026-04-01"},
+    {"from": "03", "to": "01", "relation": "implements"},
+    {"from": "04", "to": "01", "relation": "implements"},
+    {"from": "05", "to": "04", "relation": "annexure_of"},
+    {"from": "06", "to": "04", "relation": "annexure_of"},
+    {"from": "07", "to": "04", "relation": "annexure_of"},
+    {"from": "08", "to": "05", "relation": "amends", "note": "Revises paras 2.1, 2.4.1 and 6.2.2 among others"},
+    {"from": "08", "to": "06", "relation": "amends", "note": "Points 6 (ISO 27001:2022 provisional empanelment) and 13 (VAPT) of Annexure 2"},
+    {"from": "09", "to": "05", "relation": "clarifies", "note": "FAQ itself says the circulars prevail over it"},
+    {"from": "09", "to": "01", "relation": "clarifies"},
+    {"from": "11", "to": "10", "relation": "replaces", "note": "Replaces NSE/MSD/67753 dated 2025-04-29"},
+    {"from": "12", "to": "05", "relation": "supplements", "note": "Concerns para 14 and tech-savvy clients using a static IP"},
+    {"from": "14", "to": "13", "relation": "replaces", "note": "Newer compiled version of the same regulations"},
+    {"from": "15", "to": "14", "relation": "implements"}
+  ],
+  "precedence": [
+    "SEBI regulations and circulars rank above NSE circulars on the same subject",
+    "A later amending document wins over the earlier text it amends",
+    "NSE circulars prevail over the FAQ in case of inconsistency"
+  ]
+}
