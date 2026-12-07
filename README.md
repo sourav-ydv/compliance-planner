@@ -25,7 +25,7 @@ data/registry.json records every document's date, authority and status, and how 
 
 ## Checking citations
 
-Every quote in an answer is checked against the text of the cited page (pp/verify.py). A quote that is not on the page is flagged as unsupported, and one found on a different page of the same document gets its page corrected.
+Every quote in an answer is checked against the text of the cited page (`app/verify.py`). A quote that is not on the page is flagged as unsupported, and one found on a different page of the same document gets its page corrected.
 
 ## Running the tests
 
