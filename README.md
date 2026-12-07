@@ -11,3 +11,11 @@ Python 3.11 or newer.
     py -3.11 -m venv .venv
     .\.venv\Scripts\Activate.ps1
     pip install -r requirements.txt
+
+## Preparing the documents
+
+The source documents live in `data/documents`. Run
+
+    python scripts/ingest.py
+
+to write page-level text and search chunks to `data/processed`. Every chunk keeps its document id and PDF page number so answers can cite them.
