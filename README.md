@@ -19,3 +19,16 @@ The source documents live in `data/documents`. Run
     python scripts/ingest.py
 
 to write page-level text and search chunks to `data/processed`. Every chunk keeps its document id and PDF page number so answers can cite them.
+## Which document wins
+
+data/registry.json records every document's date, authority and status, and how the documents relate (amends, replaces, clarifies). Where two documents disagree, the later amending document wins, SEBI ranks above NSE, and NSE circulars win over the FAQ.
+
+## Checking citations
+
+Every quote in an answer is checked against the text of the cited page (pp/verify.py). A quote that is not on the page is flagged as unsupported, and one found on a different page of the same document gets its page corrected.
+
+## Running the tests
+
+    pip install -r requirements-dev.txt
+    python scripts/ingest.py
+    pytest
