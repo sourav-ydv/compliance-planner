@@ -5,11 +5,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.api import pick_model
+from app.api import pick_model, pick_models
 from app.config import ConfigError
-from app.evaluate import (Judge, TokenPacer, format_summary, load_scenarios, run_eval, select_scenarios, summarize,
+from app.evaluate import (Judge, ModelPacers, format_summary, load_scenarios, run_eval, select_scenarios, summarize,
                           write_csv)
-from app.pipeline import Resources, pick_top_k
+from app.pipeline import Resources, pick_steps, pick_top_k
 
 
 def parse_args(argv):
@@ -20,6 +20,7 @@ def parse_args(argv):
     ap.add_argument("--limit", type=int)
     ap.add_argument("--ids")
     ap.add_argument("--top-k", type=int)
+    ap.add_argument("--steps")
     ap.add_argument("--delay-s", type=float, default=0.0)
     ap.add_argument("--tokens-per-minute", type=int)
     ap.add_argument("--judge")
@@ -32,13 +33,18 @@ def pick_ids(text):
     return [i.strip() for i in text.split(",") if i.strip()] if text else None
 
 
-def make_judge(args, cfg, pacer):
+def make_judge(args, pacer):
     if not args.judge:
         return None
-    judge_cfg = pick_model(args.judge, args.models_file)
-    if judge_cfg.id == cfg.id:
-        return Judge(judge_cfg, pacer)
-    return Judge(judge_cfg, TokenPacer(judge_cfg.limits.tokens_per_minute))
+    return Judge(pick_model(args.judge, args.models_file), pacer)
+
+
+def describe_models(models, steps):
+    return " ".join(f"{step}={models[step].id}" for step in steps)
+
+
+def report_name(models, steps):
+    return f"eval_{models['draft'].id}_{'-'.join(steps)}.csv"
 
 
 def print_row(row):
@@ -49,19 +55,21 @@ def print_row(row):
 def main(argv=None, resources=None):
     args = parse_args(argv)
     try:
-        cfg = pick_model(args.model, args.models_file)
+        models = pick_models(args.model, args.models_file)
+        steps = pick_steps(args.steps)
         scenarios = select_scenarios(load_scenarios(args.scenarios), pick_ids(args.ids), args.limit)
         top_k = pick_top_k(args.top_k)
-        tpm = cfg.limits.tokens_per_minute if args.tokens_per_minute is None else args.tokens_per_minute
-        pacer = TokenPacer(tpm or None)
-        judge = make_judge(args, cfg, pacer)
+        pacer = ModelPacers(args.tokens_per_minute)
+        judge = make_judge(args, pacer)
     except (ConfigError, ValueError, OSError) as e:
         print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
-    print(f"model={cfg.id} scenarios={len(scenarios)} tokens_per_minute={tpm or 'off'} judge={args.judge or 'off'}")
-    rows = run_eval(scenarios, cfg, resources or Resources.load(), pacer=pacer, today=args.today, top_k=top_k,
-                    delay_s=args.delay_s, judge=judge, progress=print_row)
-    path = write_csv(rows, args.out or ROOT / "reports" / f"eval_{cfg.id}.csv")
+    tpm = "from config" if args.tokens_per_minute is None else (args.tokens_per_minute or "off")
+    print(f"steps: {describe_models(models, steps)} scenarios={len(scenarios)} top_k={top_k} "
+          f"tokens_per_minute={tpm} judge={args.judge or 'off'}")
+    rows = run_eval(scenarios, models, resources or Resources.load(), pacer=pacer, today=args.today, top_k=top_k,
+                    delay_s=args.delay_s, judge=judge, progress=print_row, steps=steps)
+    path = write_csv(rows, args.out or ROOT / "reports" / report_name(models, steps))
     print(format_summary(summarize(rows), rows))
     print(f"wrote {path}")
     return 0

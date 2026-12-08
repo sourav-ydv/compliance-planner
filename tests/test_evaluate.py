@@ -3,12 +3,13 @@ import json
 
 import pytest
 
-from app.evaluate import (Judge, TokenPacer, answer_text, category_checks, check_claims, has_keyword, load_scenarios,
+from app.evaluate import (Judge, ModelPacers, TokenPacer, answer_text, category_checks, check_claims, has_keyword, load_scenarios,
                           missed_points, normalize, percentile, quote_supports, run_eval, score_result,
                           select_scenarios, summarize, word_weights, write_csv)
+from app.config import Limits
 from app.pipeline import PlanResult, Resources
-from tests.plan_replies import (DOC_03, DOC_12, GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, STATIC_IP_QUOTE, citation,
-                                reply_with)
+from tests.plan_replies import (DOC_03, DOC_12, GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, STATIC_IP_QUOTE, analysis_reply,
+                                chain_replies, citation, reply_with, verdicts_reply)
 
 DOC_09 = "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf"
 DOC_10 = "10_NSE_2025-04-29_Trading-Software-Circular.pdf"
@@ -221,7 +222,8 @@ def test_run_eval_scores_each_scenario(mock_llm, make_cfg, resources):
 def test_run_eval_records_errors_and_continues(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN)
     mock_llm.faults = [{"status": 500}]
-    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:2], make_cfg(), resources, today="2026-12-08")
+    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:2], make_cfg(), resources, today="2026-12-08",
+                    steps="draft")
     assert rows[0]["error"].startswith("LLMServerError") and rows[0]["accuracy"] == 0.0
     assert rows[1]["error"] == ""
 
@@ -235,8 +237,9 @@ def test_run_eval_records_bad_json_as_error(mock_llm, make_cfg, resources):
 def test_run_eval_paces_by_tokens(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN)
     clock = FakeClock()
-    pacer = TokenPacer(8000, clock=clock, sleep=clock.sleep)
-    run_eval(load_scenarios("eval/scenarios.jsonl")[:3], make_cfg(), resources, pacer=pacer, today="2026-12-08")
+    pacer = ModelPacers(8000, clock=clock, sleep=clock.sleep)
+    run_eval(load_scenarios("eval/scenarios.jsonl")[:3], make_cfg(), resources, pacer=pacer, today="2026-12-08",
+             steps="draft")
     assert len(clock.sleeps) == 2
 
 
@@ -276,3 +279,72 @@ def test_full_eval_against_mock_does_not_crash(mock_llm, make_cfg, resources):
     summary = summarize(rows)
     assert summary["scenarios"] == len(scenarios) >= 20 and summary["errors"] == 0
     assert 0 < summary["accuracy"] < 1
+
+
+def chain_reply():
+    return chain_replies(analysis_reply(["static ip api key"]), reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED),
+                         verdicts_reply(True, False))
+
+
+def test_model_pacers_keep_separate_budgets(make_cfg):
+    clock = FakeClock()
+    pacers = ModelPacers(None, clock=clock, sleep=clock.sleep)
+    small = make_cfg(id="small", limits=Limits(tokens_per_minute=8000))
+    big = make_cfg(id="big", limits=Limits(tokens_per_minute=8000))
+    pacers.record(big, 7000)
+    assert pacers.wait_for(small, 7000) == 0
+    assert pacers.wait_for(big, 7000) == 60
+
+
+def test_model_pacers_override_and_off(make_cfg):
+    clock = FakeClock()
+    cfg = make_cfg(limits=Limits(tokens_per_minute=8000))
+    off = ModelPacers(0, clock=clock, sleep=clock.sleep)
+    off.record(cfg, 50000)
+    assert off.wait_for(cfg, 50000) == 0
+    tight = ModelPacers(1000, clock=clock, sleep=clock.sleep)
+    tight.record(cfg, 900)
+    assert tight.wait_for(cfg, 900) == 60
+
+
+def test_full_chain_row_has_step_status_and_removed(mock_llm, make_cfg, resources):
+    mock_llm.reply = chain_reply()
+    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:1], make_cfg(), resources, today="2026-12-08")
+    assert rows[0]["step_status"] == "analyse=ok draft=ok check=ok"
+    assert rows[0]["removed"] == 1 and rows[0]["error"] == ""
+
+
+def test_full_chain_on_one_model_paces_every_call(mock_llm, make_cfg, resources):
+    mock_llm.reply = chain_reply()
+    clock = FakeClock()
+    cfg = make_cfg(limits=Limits(timeout_s=2, tokens_per_minute=8000))
+    pacer = ModelPacers(None, clock=clock, sleep=clock.sleep)
+    run_eval(load_scenarios("eval/scenarios.jsonl")[:2], cfg, resources, pacer=pacer, today="2026-12-08")
+    assert len(mock_llm.requests) == 6 and len(clock.sleeps) >= 2
+
+
+def test_small_steps_on_another_model_wait_less(mock_llm, make_cfg, resources):
+    mock_llm.reply = chain_reply()
+    limits = Limits(timeout_s=2, tokens_per_minute=8000)
+    one = make_cfg(limits=limits)
+    split = {"analyse": make_cfg(id="small", limits=limits), "draft": one, "check": make_cfg(id="small", limits=limits)}
+    waits = []
+    for models in (one, split):
+        clock = FakeClock()
+        run_eval(load_scenarios("eval/scenarios.jsonl")[:3], models, resources,
+                 pacer=ModelPacers(None, clock=clock, sleep=clock.sleep), today="2026-12-08")
+        waits.append(clock.now)
+    assert waits[1] < waits[0]
+
+
+def test_judge_shares_the_model_pacers(mock_llm, make_cfg, resources):
+    def reply(request):
+        system = json.dumps(request["body"]["messages"])
+        return "yes" if "You check citations" in system else reply_with(GOOD_PLAN)
+
+    mock_llm.reply = reply
+    clock = FakeClock()
+    pacer = ModelPacers(100000, clock=clock, sleep=clock.sleep)
+    judge = Judge(make_cfg(id="judge"), pacer)
+    run_eval([scenario()], make_cfg(), resources, pacer=pacer, today="2026-12-08", judge=judge, steps="draft")
+    assert set(pacer.pacers) == {"m1", "judge"}

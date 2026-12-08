@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from app.llm import LLMError, build_adapter, estimate_tokens
-from app.pipeline import SYSTEM_PROMPT, build_prompt, pick_top_k, run_plan
+from app.pipeline import all_steps, claim_text, pick_steps, pick_top_k, run_plan
 
 SUPPORT_THRESHOLD = 0.2
 TOP_WORDS = 2
@@ -19,8 +19,8 @@ JUDGE_PROMPT = """You check citations. You get a claim and a quote from a regula
 Answer yes if the quote, on its own, states or directly backs the claim. Answer no if the quote is about something else
 or only shares some words with the claim. Reply with one word: yes or no."""
 CSV_FIELDS = ["id", "category", "error", "accuracy", "points_hit", "points_total", "missed_points", "failed_checks",
-              "verified", "fixed", "rejected", "claims", "unsupported_claims", "flagged_citations",
-              "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens"]
+              "verified", "fixed", "rejected", "removed", "claims", "unsupported_claims", "flagged_citations",
+              "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens", "step_status"]
 
 
 def load_scenarios(path):
@@ -114,12 +114,6 @@ def quote_supports(claim, quote, weights):
     return any(w in quote_words for w in top_words(claim, weights))
 
 
-def claim_text(item):
-    if "what" in item:
-        return item.get("what", "")
-    return f"{item.get('step', '')} {item.get('why', '')}"
-
-
 class Judge:
     def __init__(self, cfg, pacer=None):
         self.cfg = replace(cfg, limits=replace(cfg.limits, max_output_tokens=JUDGE_MAX_TOKENS))
@@ -130,7 +124,7 @@ class Judge:
     def supports(self, claim, quote):
         user = f"Claim: {claim}\nQuote: {quote}"
         if self.pacer:
-            self.pacer.wait_for(estimate_tokens(JUDGE_PROMPT + user) + JUDGE_MAX_TOKENS)
+            self.pacer.wait_for(self.cfg, estimate_tokens(JUDGE_PROMPT + user) + JUDGE_MAX_TOKENS)
         adapter = build_adapter(self.cfg)
         try:
             result = adapter.complete(JUDGE_PROMPT, user)
@@ -140,7 +134,7 @@ class Judge:
         finally:
             adapter.close()
             if self.pacer:
-                self.pacer.record(estimate_tokens(JUDGE_PROMPT + user) + JUDGE_MAX_TOKENS)
+                self.pacer.record(self.cfg, estimate_tokens(JUDGE_PROMPT + user) + JUDGE_MAX_TOKENS)
         self.cost_usd += result.cost_usd
         return result.text.strip().lower().startswith("yes")
 
@@ -181,16 +175,22 @@ def score_result(scenario, result, weights, judge=None):
             "accuracy": round(passed / total, 4), "points_hit": len(scenario["key_points"]) - len(missed),
             "points_total": len(scenario["key_points"]), "missed_points": missed, "failed_checks": failed,
             "verified": counts["verified"], "fixed": counts["fixed"], "rejected": counts["rejected"],
+            "removed": counts.get("removed", 0),
             "claims": claims, "unsupported_claims": unsupported, "flagged_citations": flagged,
             "cost_usd": result.cost_usd, "judge_cost_usd": (judge.cost_usd if judge else 0.0) - judge_before,
-            "latency_ms": result.latency_ms, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens}
+            "latency_ms": result.latency_ms, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
+            "step_status": step_status(result.steps)}
+
+
+def step_status(steps):
+    return " ".join(f"{s['step']}={s['status']}" for s in steps)
 
 
 def error_row(scenario, error):
     row = {name: 0 for name in CSV_FIELDS}
     row.update({"id": scenario["id"], "category": scenario.get("category", ""), "accuracy": 0.0,
                 "error": f"{type(error).__name__}: {str(error)[:200]}", "points_total": len(scenario["key_points"]),
-                "missed_points": [], "failed_checks": [], "flagged_citations": []})
+                "missed_points": [], "failed_checks": [], "flagged_citations": [], "step_status": ""})
     return row
 
 
@@ -218,35 +218,47 @@ class TokenPacer:
         self.used.append((self.clock(), tokens))
 
 
-def reserve_tokens(scenario_text, cfg, resources, top_k, today):
-    hits = resources.retriever.search(scenario_text, k=top_k)
-    user = build_prompt(scenario_text, hits, resources.files, today)
-    return estimate_tokens(SYSTEM_PROMPT + user) + cfg.limits.max_output_tokens
+class ModelPacers:
+    def __init__(self, tokens_per_minute=None, clock=time.monotonic, sleep=time.sleep):
+        self.override = tokens_per_minute
+        self.clock = clock
+        self.sleep = sleep
+        self.pacers = {}
+
+    def pacer(self, cfg):
+        if cfg.id not in self.pacers:
+            limit = cfg.limits.tokens_per_minute if self.override is None else self.override
+            self.pacers[cfg.id] = TokenPacer(limit or None, self.clock, self.sleep)
+        return self.pacers[cfg.id]
+
+    def wait_for(self, cfg, tokens):
+        return self.pacer(cfg).wait_for(tokens)
+
+    def record(self, cfg, tokens):
+        self.pacer(cfg).record(tokens)
 
 
-def run_one(scenario, cfg, resources, weights, pacer, today, top_k, judge):
-    reserve = reserve_tokens(scenario["scenario"], cfg, resources, top_k, today)
-    pacer.wait_for(reserve)
+def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge):
     try:
-        result = run_plan(scenario["scenario"], cfg, resources, today=today, top_k=top_k)
+        result = run_plan(scenario["scenario"], models, resources, today=today, top_k=top_k, steps=steps, pacer=pacer)
     except Exception as e:
-        pacer.record(reserve)
         return error_row(scenario, e)
-    pacer.record(max(reserve, result.input_tokens + result.output_tokens))
     return score_result(scenario, result, weights, judge)
 
 
-def run_eval(scenarios, cfg, resources, pacer=None, today=None, top_k=None, delay_s=0.0, judge=None,
-             sleep=time.sleep, progress=None):
-    pacer = pacer or TokenPacer(None)
+def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, delay_s=0.0, judge=None,
+             sleep=time.sleep, progress=None, steps=None):
+    models = models if isinstance(models, dict) else all_steps(models)
+    pacer = pacer or ModelPacers(0)
     weights = word_weights(resources.corpus)
     top_k = pick_top_k(top_k)
+    steps = pick_steps(steps)
     today = today or date.today().isoformat()
     rows = []
     for n, scenario in enumerate(scenarios):
         if n and delay_s:
             sleep(delay_s)
-        row = run_one(scenario, cfg, resources, weights, pacer, today, top_k, judge)
+        row = run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge)
         rows.append(row)
         if progress:
             progress(row)
@@ -273,7 +285,7 @@ def summarize(rows):
             "accuracy": share(sum(r["accuracy"] for r in rows), len(rows)),
             "hallucination_rate": share(sum(r["rejected"] for r in ok), produced),
             "verified": sum(r["verified"] for r in ok), "fixed": sum(r["fixed"] for r in ok),
-            "rejected": sum(r["rejected"] for r in ok),
+            "rejected": sum(r["rejected"] for r in ok), "removed": sum(r.get("removed", 0) for r in ok),
             "unsupported_claim_rate": share(sum(r["unsupported_claims"] for r in ok), sum(r["claims"] for r in ok)),
             "total_cost_usd": round(cost, 6), "cost_per_answer_usd": round(cost / len(ok), 6) if ok else 0.0,
             "judge_cost_usd": round(sum(r["judge_cost_usd"] for r in rows), 6),
@@ -305,7 +317,7 @@ def format_summary(summary, rows):
              f"accuracy={summary['accuracy']:.2f}",
              f"hallucination_rate={summary['hallucination_rate']:.2f} (verified={summary['verified']} "
              f"fixed={summary['fixed']} rejected={summary['rejected']})",
-             f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f}",
+             f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f} removed_by_check={summary['removed']}",
              f"cost_total=${summary['total_cost_usd']:.4f} cost_per_answer=${summary['cost_per_answer_usd']:.4f} "
              f"judge_cost=${summary['judge_cost_usd']:.4f}",
              f"latency_mean={summary['latency_mean_ms']}ms latency_p95={summary['latency_p95_ms']}ms"]

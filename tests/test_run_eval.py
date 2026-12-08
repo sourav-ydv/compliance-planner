@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from app.pipeline import Resources
-from scripts.run_eval import main, pick_ids
+from scripts.run_eval import main, pick_ids, report_name
 from tests.plan_replies import GOOD_NOT_ALLOWED, GOOD_PLAN, reply_with
 
 
@@ -70,7 +70,7 @@ def test_unknown_model_is_reported(tmp_path, mock_llm, resources, capsys):
 def test_model_errors_become_rows(tmp_path, mock_llm, resources, capsys):
     mock_llm.reply = reply_with(GOOD_PLAN)
     mock_llm.faults = [{"status": 429, "retry_after": 1}]
-    code, out = run(tmp_path, mock_llm, resources, "--limit", "2")
+    code, out = run(tmp_path, mock_llm, resources, "--limit", "2", "--steps", "draft")
     rows = read_rows(out)
     assert code == 0
     assert rows[0]["error"].startswith("LLMRateLimited") and rows[1]["error"] == ""
@@ -83,4 +83,30 @@ def test_tokens_per_minute_comes_from_config(tmp_path, mock_llm, resources, caps
     args = ["--model", "mock", "--models-file", write_config(tmp_path, mock_llm, 1000000), "--out", str(out),
             "--limit", "1"]
     assert main(args, resources=resources) == 0
-    assert "tokens_per_minute=1000000" in capsys.readouterr().out
+    assert "tokens_per_minute=from config" in capsys.readouterr().out
+
+
+def test_steps_option_runs_draft_only(tmp_path, mock_llm, resources, capsys):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    code, out = run(tmp_path, mock_llm, resources, "--limit", "1", "--steps", "draft")
+    assert code == 0 and "steps: draft=mock" in capsys.readouterr().out
+    assert len(mock_llm.requests) == 1 and read_rows(out)[0]["step_status"] == "draft=ok"
+
+
+def test_report_name_shows_models_and_steps(make_cfg):
+    small, big = make_cfg(id="small"), make_cfg(id="big")
+    models = {"analyse": small, "draft": big, "check": small}
+    assert report_name(models, ("draft",)) == "eval_big_draft.csv"
+    assert report_name(models, ("analyse", "draft", "check")) == "eval_big_analyse-draft-check.csv"
+
+
+def test_full_chain_is_the_default(tmp_path, mock_llm, resources, capsys):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    code, out = run(tmp_path, mock_llm, resources, "--limit", "1")
+    assert code == 0 and "steps: analyse=mock draft=mock check=mock" in capsys.readouterr().out
+    assert read_rows(out)[0]["step_status"] == "analyse=fallback draft=ok check=skipped"
+
+
+def test_bad_steps_option_is_reported(tmp_path, mock_llm, resources, capsys):
+    code, _ = run(tmp_path, mock_llm, resources, "--steps", "analyse")
+    assert code == 1 and "steps must include draft" in capsys.readouterr().err
