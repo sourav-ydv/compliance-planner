@@ -1,0 +1,108 @@
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from app.config import ROOT, ConfigError, load_env_file, load_models
+from app.llm import LLMAuthError, LLMError, LLMRateLimited, LLMTimeout
+from app.pipeline import BadModelOutput, BudgetExceeded, Resources, run_plan
+
+DEFAULT_MODEL = "groq-gpt-oss-120b"
+
+
+class PlanRequest(BaseModel):
+    scenario: str = Field(min_length=10, max_length=5000)
+    max_cost_usd: float | None = Field(default=None, gt=0)
+
+
+def error_response(status, kind, message):
+    return JSONResponse(status_code=status, content={"error": {"type": kind, "message": message}})
+
+
+def pick_model(model_id=None, path=None):
+    load_env_file()
+    path = Path(path or os.environ.get("PLAN_MODELS_FILE") or ROOT / "config" / "models.yaml")
+    models = load_models(path)
+    model_id = model_id or os.environ.get("PLAN_MODEL") or DEFAULT_MODEL
+    if model_id not in models:
+        raise ConfigError(f"model '{model_id}' is not in {path}")
+    return models[model_id]
+
+
+def create_app(cfg=None, resources=None):
+    app = FastAPI(title="Compliance Planner")
+    state = {"cfg": cfg, "resources": resources}
+
+    def load_state():
+        if state["cfg"] is None:
+            state["cfg"] = pick_model()
+        if state["resources"] is None:
+            state["resources"] = Resources.load()
+        return state["cfg"], state["resources"]
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(request: Request, exc: RequestValidationError):
+        first = exc.errors()[0]
+        where = ".".join(str(p) for p in first["loc"] if p != "body")
+        return error_response(422, "invalid_request", f"{where}: {first['msg']}")
+
+    @app.exception_handler(BudgetExceeded)
+    async def over_budget(request: Request, exc: BudgetExceeded):
+        return error_response(402, "budget_exceeded", str(exc))
+
+    @app.exception_handler(LLMRateLimited)
+    async def rate_limited(request: Request, exc: LLMRateLimited):
+        response = error_response(429, "rate_limited", str(exc))
+        if exc.retry_after:
+            response.headers["retry-after"] = str(exc.retry_after)
+        return response
+
+    @app.exception_handler(LLMTimeout)
+    async def timed_out(request: Request, exc: LLMTimeout):
+        return error_response(504, "timeout", str(exc))
+
+    @app.exception_handler(LLMAuthError)
+    async def bad_key(request: Request, exc: LLMAuthError):
+        return error_response(502, "model_auth_error", str(exc))
+
+    @app.exception_handler(LLMError)
+    async def model_failed(request: Request, exc: LLMError):
+        return error_response(502, "model_error", str(exc))
+
+    @app.exception_handler(BadModelOutput)
+    async def bad_output(request: Request, exc: BadModelOutput):
+        return error_response(502, "bad_model_output", str(exc))
+
+    @app.exception_handler(ConfigError)
+    async def bad_config(request: Request, exc: ConfigError):
+        return error_response(500, "config_error", str(exc))
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, exc: Exception):
+        return error_response(500, "internal_error", f"{type(exc).__name__}: {exc}")
+
+    @app.post("/v1/plan")
+    def plan(body: PlanRequest):
+        model_cfg, res = load_state()
+        result = run_plan(body.scenario, model_cfg, res, max_cost_usd=body.max_cost_usd)
+        return {
+            "plan": result.plan,
+            "not_allowed": result.not_allowed,
+            "open_questions": result.open_questions,
+            "usage": {
+                "cost_usd": round(result.cost_usd, 6),
+                "input_tokens": result.input_tokens,
+                "output_tokens": result.output_tokens,
+                "latency_ms": result.latency_ms,
+                "models": [{"step": "draft", "model": result.model_id}],
+            },
+            "citation_counts": result.citation_counts,
+        }
+
+    return app
+
+
+app = create_app()
