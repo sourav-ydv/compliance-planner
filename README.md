@@ -30,6 +30,10 @@ data/registry.json records every document's date, authority and status, and how 
 
 Every quote in an answer is checked against the text of the cited page (`app/verify.py`). A quote that is not on the page is flagged as unsupported, and one found on a different page of the same document gets its page corrected.
 
+## Evaluation scenarios
+
+`eval/scenarios.jsonl` holds test scenarios, each with the key points a correct answer must contain and the expected citations. `tests/test_eval_citations.py` checks that every expected quote really appears on the cited page.
+
 ## Running the tests
 
     pip install -r requirements-dev.txt
