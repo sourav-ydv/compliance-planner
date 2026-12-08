@@ -162,3 +162,44 @@ python client\examples\try_plan.py --async
 ```
 
 Tests: `pytest client/tests` (no server or key needed). `tests/test_client_against_api.py` also runs the client against the real app with the mock LLM.
+## How a plan is made (three steps)
+
+This replaces the old "plan endpoint" text that said the pipeline is one search and one model call.
+
+Each request runs up to three model steps:
+
+1. **analyse**: a small call reads the scenario and today's date and returns a few topics and up to 5 search queries. If the reply is broken or the call fails, the pipeline just searches with the scenario text and notes `analyse=fallback`.
+2. **draft**: the scenario plus every query goes through the BM25 retriever. The lists are merged with reciprocal rank fusion (each excerpt gets `1 / (60 + rank)` from every list it shows up in), with at most 4 excerpts per document and 8 in total (`PLAN_TOP_K` changes it). The model writes the plan from these excerpts and must cover each topic or put it in open questions. Every quote is checked with `check_quote` as before.
+3. **check**: a small call sees only the claims and their verified quotes and says for each quote if it really supports its claim. A quote that does not is removed. A claim with no quote left is kept but marked `"unsupported": true`. If the call fails the draft is kept and the step is marked `skipped`.
+
+### Picking a model per step
+
+`config/models.yaml` can have a `steps` section. Any step not listed uses `PLAN_MODEL` (default `groq-gpt-oss-120b`).
+
+```yaml
+steps:
+  analyse: groq-gpt-oss-20b
+  draft: groq-gpt-oss-120b
+  check: groq-gpt-oss-20b
+```
+
+`config/selected.yaml` (written later by `optimize`, path can be changed with `PLAN_SELECTED_FILE`) has the same `steps:` shape and wins over `models.yaml`. Passing `--model X` to the scripts runs every step on X.
+
+### Turning steps off
+
+`--steps draft` on `scripts/run_plan.py` and `scripts/run_eval.py` (or `PLAN_STEPS=draft`) runs only the draft step, which is the old pipeline. `draft` must always be included. Default is `analyse,draft,check`.
+
+```powershell
+python scripts\run_eval.py --limit 3 --steps draft
+python scripts\run_eval.py --limit 3
+```
+
+### Usage and budget
+
+`usage` in the reply has the totals for all steps, and `usage.models` has one entry per step with its model, status (`ok`, `fallback`, `skipped`), tokens, cost and latency. `max_cost_usd` covers the whole chain: before each call the worst-case cost (prompt plus max output) is added to what was already spent. If the draft would not fit the request fails with 402. If analyse or check would not fit, that step is skipped instead.
+
+`citation_counts` now also has `removed`: verified quotes the check step took off because they did not support their claim.
+
+### Run time on the Groq free tier
+
+Groq counts prompt plus reserved output tokens, 8,000 per minute per model. The eval runner keeps a separate token budget per model. With the example `steps` (20b for analyse and check, 120b for draft) a scenario takes about a minute, so `--limit 3` takes about 2 to 3 minutes and all 20 take about 20 minutes. With all steps on one model it is about twice as slow.
