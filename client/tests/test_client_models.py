@@ -44,3 +44,31 @@ def test_missing_fields_inside_items_are_tolerated():
     result = parse_plan_response({"plan": [{"step": "a"}], "open_questions": [{"question": "q"}]})
     assert result.plan[0].why == ""
     assert result.open_questions[0].why_unclear == ""
+
+
+CHAIN_USAGE = {"cost_usd": 0.0031, "input_tokens": 5200, "output_tokens": 1500, "latency_ms": 9100,
+               "models": [{"step": "analyse", "model": "groq-gpt-oss-20b", "status": "fallback", "input_tokens": 300,
+                           "output_tokens": 200, "cost_usd": 0.0001, "latency_ms": 900, "note": "BadModelOutput: x"},
+                          {"step": "draft", "model": "groq-gpt-oss-120b", "status": "ok", "input_tokens": 4000,
+                           "output_tokens": 1000, "cost_usd": 0.0026, "latency_ms": 6000},
+                          {"step": "check", "model": "groq-gpt-oss-20b", "status": "ok", "input_tokens": 900,
+                           "output_tokens": 300, "cost_usd": 0.0004, "latency_ms": 2200}]}
+
+
+def test_parse_per_step_usage():
+    usage = parse_plan_response({"usage": CHAIN_USAGE}).usage
+    assert [m.step for m in usage.models] == ["analyse", "draft", "check"]
+    assert usage.models[0].status == "fallback" and usage.models[0].note == "BadModelOutput: x"
+    assert usage.models[1].cost_usd == 0.0026 and usage.models[2].latency_ms == 2200
+    assert sum(m.input_tokens for m in usage.models) == usage.input_tokens
+
+
+def test_old_usage_entries_get_defaults():
+    use = parse_plan_response(PLAN_JSON).usage.models[0]
+    assert use.status == "ok" and use.cost_usd == 0.0 and use.note == ""
+
+
+def test_removed_count_is_parsed():
+    counts = parse_plan_response({"citation_counts": {"verified": 3, "removed": 1}}).citation_counts
+    assert counts.removed == 1 and counts.verified == 3
+    assert parse_plan_response(PLAN_JSON).citation_counts.removed == 0

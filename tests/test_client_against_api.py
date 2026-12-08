@@ -9,7 +9,8 @@ import uvicorn
 from app.api import create_app
 from app.pipeline import Resources
 from planner_client import AsyncPlanClient, BudgetExceeded, InvalidRequest, PlanClient
-from tests.plan_replies import GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, reply_with
+from tests.plan_replies import (GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, analysis_reply, chain_replies, reply_with,
+                                verdicts_reply)
 
 
 @pytest.fixture(scope="module")
@@ -69,3 +70,12 @@ def test_sync_client_against_running_server(make_cfg, mock_llm, resources):
     finally:
         server.should_exit = True
         thread.join(5)
+
+
+def test_client_reads_per_step_usage_from_real_api(make_cfg, mock_llm, resources):
+    mock_llm.reply = chain_replies(analysis_reply(["static ip"]), reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED),
+                                   verdicts_reply(True, False))
+    result = call(create_app(make_cfg(), resources), SCENARIO)
+    assert [(m.step, m.status) for m in result.usage.models] == [("analyse", "ok"), ("draft", "ok"), ("check", "ok")]
+    assert result.usage.cost_usd == pytest.approx(sum(m.cost_usd for m in result.usage.models), abs=1e-5)
+    assert result.citation_counts.removed == 1 and result.not_allowed[0].unsupported is True

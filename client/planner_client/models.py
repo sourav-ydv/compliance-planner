@@ -46,6 +46,12 @@ class OpenQuestion:
 class ModelUse:
     step: str
     model: str
+    status: str = "ok"
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    latency_ms: int = 0
+    note: str = ""
 
 
 @dataclass
@@ -62,6 +68,7 @@ class CitationCounts:
     verified: int = 0
     fixed: int = 0
     rejected: int = 0
+    removed: int = 0
 
 
 @dataclass
@@ -92,14 +99,21 @@ def parse_question(item):
     return OpenQuestion(item.get("question", ""), item.get("why_unclear", ""))
 
 
+def parse_model_use(data):
+    return ModelUse(data.get("step", ""), data.get("model", ""), data.get("status", "ok"), data.get("input_tokens", 0),
+                    data.get("output_tokens", 0), data.get("cost_usd", 0.0), data.get("latency_ms", 0),
+                    data.get("note", ""))
+
+
 def parse_usage(data):
-    models = [ModelUse(m.get("step", ""), m.get("model", "")) for m in data.get("models", [])]
+    models = [parse_model_use(m) for m in data.get("models", [])]
     return Usage(data.get("cost_usd", 0.0), data.get("input_tokens", 0), data.get("output_tokens", 0),
                  data.get("latency_ms", 0), models)
 
 
 def parse_counts(data):
-    return CitationCounts(data.get("verified", 0), data.get("fixed", 0), data.get("rejected", 0))
+    return CitationCounts(data.get("verified", 0), data.get("fixed", 0), data.get("rejected", 0),
+                          data.get("removed", 0))
 
 
 def parse_plan_response(data):

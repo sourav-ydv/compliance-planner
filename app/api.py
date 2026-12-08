@@ -6,9 +6,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.config import ROOT, ConfigError, load_env_file, load_models
+from app.config import ROOT, STEP_NAMES, ConfigError, load_env_file, load_models, load_steps
 from app.llm import LLMAuthError, LLMError, LLMRateLimited, LLMTimeout
-from app.pipeline import BadModelOutput, BudgetExceeded, Resources, run_plan
+from app.pipeline import BadModelOutput, BudgetExceeded, Resources, all_steps, run_plan
 
 DEFAULT_MODEL = "groq-gpt-oss-120b"
 
@@ -22,9 +22,17 @@ def error_response(status, kind, message):
     return JSONResponse(status_code=status, content={"error": {"type": kind, "message": message}})
 
 
+def models_path(path=None):
+    return Path(path or os.environ.get("PLAN_MODELS_FILE") or ROOT / "config" / "models.yaml")
+
+
+def selected_path(path=None):
+    return Path(path or os.environ.get("PLAN_SELECTED_FILE") or ROOT / "config" / "selected.yaml")
+
+
 def pick_model(model_id=None, path=None):
     load_env_file()
-    path = Path(path or os.environ.get("PLAN_MODELS_FILE") or ROOT / "config" / "models.yaml")
+    path = models_path(path)
     models = load_models(path)
     model_id = model_id or os.environ.get("PLAN_MODEL") or DEFAULT_MODEL
     if model_id not in models:
@@ -32,16 +40,37 @@ def pick_model(model_id=None, path=None):
     return models[model_id]
 
 
+def pick_models(model_id=None, path=None, selected=None):
+    default = pick_model(model_id, path)
+    if model_id:
+        return all_steps(default)
+    models = load_models(models_path(path))
+    chosen = load_steps(models_path(path), models)
+    if selected_path(selected).exists():
+        chosen.update(load_steps(selected_path(selected), models))
+    return {step: models[chosen.get(step, default.id)] for step in STEP_NAMES}
+
+
+def build_usage(result):
+    return {
+        "cost_usd": round(result.cost_usd, 6),
+        "input_tokens": result.input_tokens,
+        "output_tokens": result.output_tokens,
+        "latency_ms": result.latency_ms,
+        "models": [dict(s, cost_usd=round(s["cost_usd"], 6)) for s in result.steps],
+    }
+
+
 def create_app(cfg=None, resources=None):
     app = FastAPI(title="Compliance Planner")
-    state = {"cfg": cfg, "resources": resources}
+    state = {"models": cfg, "resources": resources}
 
     def load_state():
-        if state["cfg"] is None:
-            state["cfg"] = pick_model()
+        if state["models"] is None:
+            state["models"] = pick_models()
         if state["resources"] is None:
             state["resources"] = Resources.load()
-        return state["cfg"], state["resources"]
+        return state["models"], state["resources"]
 
     @app.exception_handler(RequestValidationError)
     async def bad_input(request: Request, exc: RequestValidationError):
@@ -86,19 +115,13 @@ def create_app(cfg=None, resources=None):
 
     @app.post("/v1/plan")
     def plan(body: PlanRequest):
-        model_cfg, res = load_state()
-        result = run_plan(body.scenario, model_cfg, res, max_cost_usd=body.max_cost_usd)
+        models, res = load_state()
+        result = run_plan(body.scenario, models, res, max_cost_usd=body.max_cost_usd)
         return {
             "plan": result.plan,
             "not_allowed": result.not_allowed,
             "open_questions": result.open_questions,
-            "usage": {
-                "cost_usd": round(result.cost_usd, 6),
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "latency_ms": result.latency_ms,
-                "models": [{"step": "draft", "model": result.model_id}],
-            },
+            "usage": build_usage(result),
             "citation_counts": result.citation_counts,
         }
 

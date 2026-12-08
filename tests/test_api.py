@@ -4,7 +4,8 @@ from fastapi.testclient import TestClient
 from app.api import DEFAULT_MODEL, create_app, pick_model
 from app.config import ConfigError
 from app.pipeline import Resources
-from tests.plan_replies import GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, reply_with
+from tests.plan_replies import (GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, analysis_reply, chain_replies, reply_with,
+                                verdicts_reply)
 
 
 @pytest.fixture(scope="module")
@@ -17,13 +18,20 @@ def client(make_cfg, resources):
     return TestClient(create_app(make_cfg(), resources), raise_server_exceptions=False)
 
 
+@pytest.fixture
+def draft_client(client, monkeypatch):
+    monkeypatch.setenv("PLAN_STEPS", "draft")
+    return client
+
+
 def post(client, **body):
     body.setdefault("scenario", SCENARIO)
     return client.post("/v1/plan", json=body)
 
 
 def test_happy_path_shape(client, mock_llm):
-    mock_llm.reply = reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED)
+    mock_llm.reply = chain_replies(analysis_reply(["static ip api key"]), reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED),
+                                   verdicts_reply(True, True))
     resp = post(client)
     assert resp.status_code == 200
     data = resp.json()
@@ -32,8 +40,11 @@ def test_happy_path_shape(client, mock_llm):
     usage = data["usage"]
     assert usage["input_tokens"] > 0 and usage["output_tokens"] > 0 and usage["cost_usd"] > 0
     assert usage["latency_ms"] >= 0
-    assert usage["models"] == [{"step": "draft", "model": "m1"}]
-    assert data["citation_counts"] == {"verified": 2, "fixed": 0, "rejected": 0}
+    assert [(m["step"], m["model"], m["status"]) for m in usage["models"]] == [
+        ("analyse", "m1", "ok"), ("draft", "m1", "ok"), ("check", "m1", "ok")]
+    assert usage["input_tokens"] == sum(m["input_tokens"] for m in usage["models"])
+    assert usage["cost_usd"] == pytest.approx(sum(m["cost_usd"] for m in usage["models"]), abs=1e-5)
+    assert data["citation_counts"] == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 0}
 
 
 def test_missing_scenario_is_422(client):
@@ -64,16 +75,17 @@ def test_tiny_budget_is_402(client, mock_llm):
     assert mock_llm.requests == []
 
 
-def test_model_rate_limited_is_429(client, mock_llm):
+def test_model_rate_limited_is_429(draft_client, mock_llm):
     mock_llm.faults = [{"status": 429, "retry_after": 3}]
-    resp = post(client)
+    resp = post(draft_client)
     assert resp.status_code == 429
     assert resp.json()["error"]["type"] == "rate_limited"
     assert resp.headers["retry-after"] == "3.0"
 
 
-def test_model_timeout_is_504(make_cfg, mock_llm, resources):
+def test_model_timeout_is_504(make_cfg, mock_llm, resources, monkeypatch):
     from app.config import Limits
+    monkeypatch.setenv("PLAN_STEPS", "draft")
     client = TestClient(create_app(make_cfg(limits=Limits(timeout_s=0.3)), resources), raise_server_exceptions=False)
     mock_llm.faults = [{"sleep": 1.5}]
     resp = post(client)
@@ -81,16 +93,16 @@ def test_model_timeout_is_504(make_cfg, mock_llm, resources):
     assert resp.json()["error"]["type"] == "timeout"
 
 
-def test_model_server_error_is_502(client, mock_llm):
+def test_model_server_error_is_502(draft_client, mock_llm):
     mock_llm.faults = [{"status": 500}]
-    resp = post(client)
+    resp = post(draft_client)
     assert resp.status_code == 502
     assert resp.json()["error"]["type"] == "model_error"
 
 
-def test_bad_model_key_is_502(client, mock_llm):
+def test_bad_model_key_is_502(draft_client, mock_llm):
     mock_llm.faults = [{"status": 401}]
-    resp = post(client)
+    resp = post(draft_client)
     assert resp.status_code == 502
     assert resp.json()["error"]["type"] == "model_auth_error"
 
@@ -130,10 +142,10 @@ def test_pick_model_unknown_id_is_config_error(tmp_path, monkeypatch):
         pick_model()
 
 
-def test_bad_output_body_shows_raw_reply(client, mock_llm):
+def test_bad_output_body_shows_raw_reply(draft_client, mock_llm):
     mock_llm.reply = "I think the broker should"
     mock_llm.finish_reason = "length"
-    resp = post(client)
+    resp = post(draft_client)
     assert resp.status_code == 502
     message = resp.json()["error"]["message"]
     assert "max_output_tokens" in message and "I think the broker should" in message
