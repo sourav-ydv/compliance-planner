@@ -54,15 +54,14 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 
 ## Plan
 
-| Day | Deliverable |
+Deadline: Friday 11 December 2026 (time as in HR's email; a WhatsApp message said 13 December, not confirmed). Aim to submit Thursday night, and no later than Friday morning.
+
+| Date | Work |
 |---|---|
-| 1 | Repo, ingestion, registry, quote checker (done) |
-| 2 | Three example scenario answers as first eval lines, BM25 retrieval, retrieval test set |
-| 3 | Provider adapters (OpenAI and Anthropic), config loader, pipeline, `/v1/plan` |
-| 4 | Rate limiter, retries, fallback, budget ledger, mock server, 25-parallel load test |
-| 5 | 20+ eval scenarios (3 not-allowed, 3 unsettled, 2 amended), metrics |
-| 6 | `optimize` command, `selected.yaml`, CSV, client library |
-| 7 | Docker, README, 2-page write-up, final history check |
+| Tue 8 Dec | Thread A: BM25 retrieval, config loader, OpenAI and Anthropic adapters, reusable mock LLM server, `.env.example`. Thread B: draft, verify, `POST /v1/plan` with JSON errors (thin end-to-end version) |
+| Wed 9 Dec | Thread C: remaining eval scenarios (20+, including 3 not-allowed, 3 unsettled, 2 amended), runner and metrics. Thread D: pip-installable client (sync and async, typed exceptions, tests). Start the write-up skeleton |
+| Thu 10 Dec | Thread E: rate limiter, 25 parallel requests, retries with backoff, timeouts, fallback, cost caps, load test. Thread G in parallel: Docker and `docker compose up`. Then thread F: optimize (`config/selected.yaml`, `reports/optimize.csv`) |
+| Fri 11 Dec | Buffer: README polish, 2-page PDF with the real numbers, final checks, submit |
 
 ## Failure log
 
@@ -72,6 +71,6 @@ Record every wrong or invented answer here with how it was caught and what chang
 
 ## Next
 
-1. Build BM25 retrieval with registry-aware ranking, plus tests.
-2. Get a Groq key, put it in .env, and add .env.example.
-3. Add the remaining eval scenarios (3 not-allowed, 3 unsettled, 2 amended or replaced).
+1. Thread A: BM25 retrieval with registry-aware ranking, config loader, two provider adapters, reusable mock LLM server, `.env.example`, tests.
+2. Thread B: draft step, verify step, `POST /v1/plan` with JSON errors.
+3. Get a Groq key and put it in a local `.env` (never commit it). Pull one small Ollama model. Check that Docker Desktop is running.
