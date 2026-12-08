@@ -1,19 +1,30 @@
 models:
-  - id: groq-llama-70b
+  - id: groq-gpt-oss-120b
     api: openai
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
-    model: llama-3.3-70b-versatile
-    price_per_million_tokens: {input: 0.59, output: 0.79}
-    limits: {requests_per_minute: 30, max_concurrent: 5, timeout_s: 60, max_output_tokens: 2048}
+    model: openai/gpt-oss-120b
+    reasoning_effort: low
+    price_per_million_tokens: {input: 0.33, output: 0.71}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000, max_concurrent: 5, timeout_s: 60, max_output_tokens: 4096}
 
-  - id: groq-llama-8b
+  - id: groq-gpt-oss-20b
     api: openai
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
-    model: llama-3.1-8b-instant
-    price_per_million_tokens: {input: 0.05, output: 0.08}
-    limits: {requests_per_minute: 30, max_concurrent: 5, timeout_s: 30, max_output_tokens: 2048}
+    model: openai/gpt-oss-20b
+    reasoning_effort: low
+    price_per_million_tokens: {input: 0.17, output: 0.36}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000, max_concurrent: 5, timeout_s: 60, max_output_tokens: 4096}
+
+  - id: groq-qwen3-27b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: qwen/qwen3.8-27b
+    reasoning_effort: none
+    price_per_million_tokens: {input: 0.80, output: 4.00}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000, max_concurrent: 5, timeout_s: 60, max_output_tokens: 4096}
 
   - id: ollama-llama-3b
     api: openai
@@ -29,12 +40,12 @@ models:
     api_key_env: ANTHROPIC_API_KEY
     model: claude-haiku-4-5
     price_per_million_tokens: {input: 1.00, output: 5.00}
-    limits: {requests_per_minute: 50, max_concurrent: 10, timeout_s: 60, max_output_tokens: 2048}
+    limits: {requests_per_minute: 50, max_concurrent: 10, timeout_s: 60, max_output_tokens: 4096}
 
   - id: claude-sonnet
     api: anthropic
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
-    model: claude-sonnet-4-5
+    model: claude-sonnet-4-6
     price_per_million_tokens: {input: 3.00, output: 15.00}
-    limits: {requests_per_minute: 50, max_concurrent: 10, timeout_s: 90, max_output_tokens: 2048}
+    limits: {requests_per_minute: 50, max_concurrent: 10, timeout_s: 90, max_output_tokens: 4096}

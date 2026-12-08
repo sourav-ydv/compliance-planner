@@ -6,7 +6,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 APIS = ("openai", "anthropic")
-LIMIT_NAMES = {"requests_per_minute", "max_concurrent", "timeout_s", "max_output_tokens"}
+LIMIT_NAMES = {"requests_per_minute", "max_concurrent", "timeout_s", "max_output_tokens", "tokens_per_minute"}
+REASONING_EFFORTS = ("none", "default", "low", "medium", "high")
 
 
 class ConfigError(Exception):
@@ -19,6 +20,7 @@ class Limits:
     max_concurrent: int = 5
     timeout_s: float = 60.0
     max_output_tokens: int = 2048
+    tokens_per_minute: int | None = None
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class ModelConfig:
     price_input: float
     price_output: float
     limits: Limits
+    reasoning_effort: str | None = None
 
     def api_key(self):
         if not self.api_key_env:
@@ -68,7 +71,25 @@ def parse_limits(raw, model_id):
         max_concurrent=int(get("max_concurrent", 1)),
         timeout_s=float(get("timeout_s", 0.1)),
         max_output_tokens=int(get("max_output_tokens", 1)),
+        tokens_per_minute=parse_tokens_per_minute(raw.get("tokens_per_minute"), model_id),
     )
+
+
+def parse_tokens_per_minute(value, model_id):
+    if value is None:
+        return None
+    return int(check_number(value, f"model '{model_id}' tokens_per_minute", 1))
+
+
+def parse_reasoning_effort(raw, model_id):
+    effort = raw.get("reasoning_effort")
+    if effort is None:
+        return None
+    if effort not in REASONING_EFFORTS:
+        raise ConfigError(f"model '{model_id}': reasoning_effort must be one of {list(REASONING_EFFORTS)}, got {effort!r}")
+    if raw["api"] != "openai":
+        raise ConfigError(f"model '{model_id}': reasoning_effort only works with api openai")
+    return effort
 
 
 def parse_model(raw, index):
@@ -96,6 +117,7 @@ def parse_model(raw, index):
         price_input=float(check_number(price["input"], f"model '{model_id}' price input")),
         price_output=float(check_number(price["output"], f"model '{model_id}' price output")),
         limits=parse_limits(raw.get("limits"), model_id),
+        reasoning_effort=parse_reasoning_effort(raw, model_id),
     )
 
 

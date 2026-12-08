@@ -104,3 +104,26 @@ def test_many_parallel_calls_all_logged(mock_llm, make_cfg):
         return await asyncio.gather(*[a.acomplete("s", f"q{i}") for i in range(25)])
 
     assert len(asyncio.run(go())) == 25 and len(mock_llm.requests) == 25
+
+
+def test_reasoning_effort_sent_only_when_set(mock_llm, make_cfg):
+    build_adapter(make_cfg()).complete("s", "u")
+    build_adapter(make_cfg(reasoning_effort="low")).complete("s", "u")
+    plain, with_effort = mock_llm.requests
+    assert "reasoning_effort" not in plain["body"]
+    assert with_effort["body"]["reasoning_effort"] == "low"
+
+
+@pytest.mark.parametrize("api", ["openai", "anthropic"])
+def test_finish_reason_is_returned(mock_llm, make_cfg, api):
+    a = build_adapter(make_cfg(api))
+    assert a.complete("s", "u").finish_reason in ("stop", "end_turn")
+    mock_llm.finish_reason = "length"
+    assert a.complete("s", "u").finish_reason == "length"
+
+
+def test_empty_content_becomes_empty_text(make_cfg):
+    data = {"choices": [{"message": {"content": None}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 9}}
+    r = build_adapter(make_cfg()).make_result(data, "s", "u", 0)
+    assert r.text == "" and r.finish_reason == "length" and r.output_tokens == 9

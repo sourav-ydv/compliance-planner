@@ -10,8 +10,9 @@ def count_tokens(text):
 
 
 class MockLLM:
-    def __init__(self, reply="OK from mock", delay_s=0.0, faults=None, required_key=None):
+    def __init__(self, reply="OK from mock", delay_s=0.0, faults=None, required_key=None, finish_reason="stop"):
         self.reply = reply
+        self.finish_reason = finish_reason
         self.delay_s = delay_s
         self.faults = list(faults or [])
         self.required_key = required_key
@@ -70,10 +71,12 @@ class MockLLM:
                 prompt = json.dumps(body.get("messages", [])) + str(body.get("system", ""))
                 tin, tout = count_tokens(prompt), count_tokens(text)
                 if kind == "openai":
-                    self.send_json(200, {"choices": [{"message": {"role": "assistant", "content": text}}],
+                    self.send_json(200, {"choices": [{"message": {"role": "assistant", "content": text},
+                                                      "finish_reason": mock.finish_reason}],
                                          "usage": {"prompt_tokens": tin, "completion_tokens": tout}})
                 else:
-                    self.send_json(200, {"content": [{"type": "text", "text": text}],
+                    stop = "max_tokens" if mock.finish_reason == "length" else "end_turn"
+                    self.send_json(200, {"content": [{"type": "text", "text": text}], "stop_reason": stop,
                                          "usage": {"input_tokens": tin, "output_tokens": tout}})
 
         class Server(ThreadingHTTPServer):

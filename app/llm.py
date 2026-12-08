@@ -42,6 +42,7 @@ class LLMResult:
     cost_usd: float
     model_id: str
     latency_s: float
+    finish_reason: str | None = None
 
 
 def estimate_tokens(text):
@@ -77,6 +78,9 @@ class Adapter:
     def parse_response(self, data):
         raise NotImplementedError
 
+    def finish_reason(self, data):
+        raise NotImplementedError
+
     def to_llm_error(self, error):
         if isinstance(error, httpx.ConnectTimeout):
             return LLMConnectionError(str(error))
@@ -87,6 +91,7 @@ class Adapter:
     def make_result(self, data, system, user, started):
         try:
             text, tokens_in, tokens_out = self.parse_response(data)
+            reason = self.finish_reason(data)
         except (KeyError, IndexError, TypeError) as e:
             raise LLMBadResponse(f"unexpected reply shape: {e!r}") from e
         if not isinstance(text, str):
@@ -96,7 +101,7 @@ class Adapter:
         if tokens_out is None:
             tokens_out = estimate_tokens(text)
         cost = self.cfg.cost(tokens_in, tokens_out)
-        return LLMResult(text, tokens_in, tokens_out, cost, self.cfg.id, time.perf_counter() - started)
+        return LLMResult(text, tokens_in, tokens_out, cost, self.cfg.id, time.perf_counter() - started, reason)
 
     def read_json(self, resp):
         raise_for_status(resp)
@@ -146,12 +151,17 @@ class OpenAIAdapter(Adapter):
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
+        if self.cfg.reasoning_effort:
+            body["reasoning_effort"] = self.cfg.reasoning_effort
         return f"{self.cfg.base_url}/chat/completions", headers, body
 
     def parse_response(self, data):
-        text = data["choices"][0]["message"]["content"]
+        text = data["choices"][0]["message"].get("content") or ""
         usage = data.get("usage") or {}
         return text, usage.get("prompt_tokens"), usage.get("completion_tokens")
+
+    def finish_reason(self, data):
+        return data["choices"][0].get("finish_reason")
 
 
 class AnthropicAdapter(Adapter):
@@ -174,6 +184,10 @@ class AnthropicAdapter(Adapter):
         text = "".join(block["text"] for block in data["content"] if block.get("type") == "text")
         usage = data.get("usage") or {}
         return text, usage.get("input_tokens"), usage.get("output_tokens")
+
+    def finish_reason(self, data):
+        reason = data.get("stop_reason")
+        return "length" if reason == "max_tokens" else reason
 
 
 ADAPTERS = {"openai": OpenAIAdapter, "anthropic": AnthropicAdapter}

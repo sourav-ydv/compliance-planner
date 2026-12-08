@@ -24,7 +24,7 @@ def with_(**over):
 
 def test_example_file_loads():
     models = load_models(ROOT / "config" / "models.example.yaml")
-    assert {"groq-llama-70b", "ollama-llama-3b", "claude-haiku"} <= set(models)
+    assert {"groq-gpt-oss-120b", "groq-gpt-oss-20b", "groq-qwen3-27b", "ollama-llama-3b", "claude-haiku"} <= set(models)
     assert models["claude-haiku"].api == "anthropic"
 
 
@@ -92,3 +92,29 @@ def test_env_file_does_not_override_real_variables(tmp_path, monkeypatch):
     import os
     assert os.environ["A_KEY"] == "real" and os.environ["B_KEY"] == "two"
     monkeypatch.delenv("B_KEY")
+
+
+def test_example_gpt_oss_settings():
+    m = load_models(ROOT / "config" / "models.example.yaml")["groq-gpt-oss-120b"]
+    assert m.model == "openai/gpt-oss-120b" and m.reasoning_effort == "low"
+    assert m.limits.tokens_per_minute == 8000 and m.limits.max_output_tokens == 4096
+
+
+def test_reasoning_effort_and_tokens_per_minute_are_optional(tmp_path):
+    m = load_models(write(tmp_path, [GOOD]))["m"]
+    assert m.reasoning_effort is None and m.limits.tokens_per_minute is None
+
+
+def test_reasoning_effort_and_tokens_per_minute_load(tmp_path):
+    m = load_models(write(tmp_path, [with_(reasoning_effort="low", limits={"tokens_per_minute": 8000})]))["m"]
+    assert m.reasoning_effort == "low" and m.limits.tokens_per_minute == 8000
+
+
+@pytest.mark.parametrize("bad,msg", [
+    (with_(reasoning_effort="extreme"), "reasoning_effort must be one of"),
+    (with_(api="anthropic", reasoning_effort="low"), "only works with api openai"),
+    (with_(limits={"tokens_per_minute": 0}), "tokens_per_minute"),
+])
+def test_bad_reasoning_settings_give_clear_error(tmp_path, bad, msg):
+    with pytest.raises(ConfigError, match=msg):
+        load_models(write(tmp_path, [bad]))
