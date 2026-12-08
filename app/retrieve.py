@@ -89,3 +89,21 @@ class Retriever:
             if len(hits) == k:
                 break
         return hits
+
+    def search_many(self, queries, k=8, max_per_doc=4, rrf_k=60):
+        fused = {}
+        for query in queries:
+            for rank, hit in enumerate(self.search(query, k=k * 3, max_per_doc=max_per_doc)):
+                score, _ = fused.get(hit.chunk_id, (0.0, hit))
+                fused[hit.chunk_id] = (score + 1 / (rrf_k + rank + 1), hit)
+        ranked = sorted(fused.values(), key=lambda pair: -pair[0])
+        hits = []
+        per_doc = Counter()
+        for score, hit in ranked:
+            if per_doc[hit.doc_id] >= max_per_doc:
+                continue
+            per_doc[hit.doc_id] += 1
+            hits.append(hit)
+            if len(hits) == k:
+                break
+        return hits

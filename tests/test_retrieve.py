@@ -97,3 +97,44 @@ def test_real_ra_regulations_prefers_2026_version(real_retriever):
     hits = real_retriever.search("research analyst regulations registration", k=10, max_per_doc=10)
     docs = [h.doc_id for h in hits if h.doc_id in ("13", "14")]
     assert docs and docs[0] == "14"
+
+
+def test_search_many_merges_lists_without_duplicates():
+    chunks = [chunk("11", "static ip address", 1), chunk("11", "audit trail five years", 2),
+              chunk("11", "static ip and audit trail", 3)]
+    hits = Retriever(chunks, REGISTRY).search_many(["static ip", "audit trail"], k=5)
+    assert [h.page for h in hits][0] == 3
+    assert sorted(h.page for h in hits) == [1, 2, 3]
+
+
+def test_search_many_keeps_per_document_cap():
+    chunks = [chunk("11", f"static ip rule {i}", i) for i in range(1, 7)] + [chunk("08", "static ip rule", 1)]
+    hits = Retriever(chunks, REGISTRY).search_many(["static ip", "ip rule"], k=6, max_per_doc=2)
+    assert sum(h.doc_id == "11" for h in hits) == 2 and any(h.doc_id == "08" for h in hits)
+
+
+def test_search_many_still_ranks_superseded_lower():
+    hits = Retriever([chunk("10", SAME), chunk("11", SAME)], REGISTRY).search_many(["audit trail", "order"], k=2)
+    assert [h.doc_id for h in hits] == ["11", "10"]
+
+
+def test_search_many_with_one_query_matches_search():
+    chunks = [chunk("11", f"static ip rule number {i} " + "x " * i, i) for i in range(1, 9)]
+    r = Retriever(chunks, REGISTRY)
+    assert [h.chunk_id for h in r.search_many(["static ip"], k=4)] == [h.chunk_id for h in r.search("static ip", k=4)]
+
+
+BROAD = "A stockbroker wants to let its retail clients run their own Python strategies through its trading API. What must it do?"
+OPS_PAGES = {("03", 3), ("11", 42)}
+
+
+@real
+def test_real_scenario_alone_misses_the_ops_threshold_page(real_retriever):
+    assert not OPS_PAGES & {(h.doc_id, h.page) for h in real_retriever.search(BROAD, k=8)}
+
+
+@real
+def test_real_ops_query_brings_in_the_threshold_page(real_retriever):
+    hits = real_retriever.search_many([BROAD, "order per second threshold for client algo registration"], k=8)
+    found = [h for h in hits if (h.doc_id, h.page) in OPS_PAGES]
+    assert found and "10 OPS" in found[0].text
