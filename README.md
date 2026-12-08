@@ -19,6 +19,9 @@ The source documents live in `data/documents`. Run
     python scripts/ingest.py
 
 to write page-level text and search chunks to `data/processed`. Every chunk keeps its document id and PDF page number so answers can cite them.
+
+Some phrases in the PDFs are pasted in as small images, so the text extractor skips them. `data/page_fixes.json` holds page text recovered from those images with OCR. The corpus keeps both the original text and the repaired text, and a quote counts as found if it appears in either one.
+
 ## Which document wins
 
 data/registry.json records every document's date, authority and status, and how the documents relate (amends, replaces, clarifies). Where two documents disagree, the later amending document wins, SEBI ranks above NSE, and NSE circulars win over the FAQ.
