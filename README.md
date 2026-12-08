@@ -93,3 +93,31 @@ Errors look like `{"error": {"type": "...", "message": "..."}}`: 422 bad input, 
 The Groq free tier allows 8,000 tokens per minute per model, and a request counts its prompt plus `max_output_tokens`. A 6-excerpt prompt is about 2,200 to 2,500 tokens (my rough count, 4 characters per token), so it fits with the 4,096 output reserve. With 10 excerpts it was about 3,700 and the retry went over the limit.
 
 The gpt-oss models think before they answer, and the thinking uses output tokens. With a 2,048 limit the JSON came back cut off or empty. The config now sets `reasoning_effort: low` for gpt-oss (Groq accepts low, medium, high) and `none` for Qwen, and `max_output_tokens: 4096`. `tokens_per_minute` is in the config but not used yet; the rate limiter will use it.
+## Evaluation
+
+`eval/scenarios.jsonl` has 20 scenarios: 7 normal plans, 4 where something is not allowed, 4 that the documents don't settle, and 5 where an older document was amended or replaced. Each one lists the key points a good answer must contain (with a few keywords per point), the citations a good answer would use, and flags saying whether the answer must have a not-allowed list or open questions. Every expected quote is checked against the documents by `tests/test_eval_citations.py`.
+
+Run the eval against one model from `config/models.yaml`:
+
+```powershell
+python scripts\run_eval.py --model groq-gpt-oss-120b
+```
+
+It prints one line per scenario, then a summary, and writes `reports\eval_<model id>.csv` with one row per scenario.
+
+What the numbers mean:
+
+- **accuracy**: for each scenario, the share of key points found in the answer plus the category checks that passed (not-allowed list present, open questions present, and for amended scenarios a citation of the document that is in force). A key point counts when all its keywords appear in the answer text. The overall number is the average; a scenario that errored counts as 0.
+- **hallucination_rate**: citations the pipeline rejected because the quote is not in the documents, divided by all citations the model wrote. The verified and fixed (wrong page) counts are printed next to it.
+- **unsupported_claim_rate**: plan steps and not-allowed items with no citation that backs them, divided by all of them. A verified quote can still be about something else, so each quote is compared with its claim: it must share at least 20% of the claim's words (rare words count more), and one of the claim's two rarest words must be in the quote. `--judge MODEL_ID` asks a model instead (costs tokens, off by default).
+- **cost**: total and per answer in USD, from the token counts and the list prices in the config.
+- **latency**: mean and p95 in milliseconds over the answers that worked.
+
+Running only a few scenarios (useful on the Groq free tier):
+
+```powershell
+python scripts\run_eval.py --model groq-gpt-oss-120b --limit 3
+python scripts\run_eval.py --model groq-gpt-oss-120b --ids am_market_orders_nnf,un_third_party_developer
+```
+
+Groq's free tier allows 8,000 tokens per minute per model, and it counts the reserved output (prompt plus `max_output_tokens`, about 6,400 tokens per call). The runner keeps a 60-second window of tokens used and waits before the next call, so a full run takes about one minute per scenario (around 20 minutes per model). The limit comes from `limits.tokens_per_minute` in the config. `--tokens-per-minute N` overrides it (0 turns pacing off), and `--delay-s` adds a fixed pause between calls. If a call fails (429, timeout, bad JSON), the scenario is written as an error row and the run carries on.
