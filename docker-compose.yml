@@ -1,0 +1,41 @@
+services:
+  api:
+    build: .
+    image: compliance-planner
+    ports:
+      - "8000:8000"
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PLAN_MODEL: ${PLAN_MODEL:-groq-gpt-oss-120b}
+      PLAN_MODELS_FILE: ${PLAN_MODELS_FILE:-config/models.example.yaml}
+    volumes:
+      - ./config:/app/config:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  api-mock:
+    profiles: ["mock"]
+    build: .
+    image: compliance-planner
+    ports:
+      - "8001:8000"
+    environment:
+      PLAN_MODEL: mock
+      PLAN_MODELS_FILE: config/models.mock.yaml
+    volumes:
+      - ./config:/app/config:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  mock-llm:
+    profiles: ["mock"]
+    image: compliance-planner
+    network_mode: "service:api-mock"
+    command: ["python", "-u", "-c", "from tests.mock_llm import MockLLM; from tests.plan_replies import reply_with, GOOD_PLAN, GOOD_NOT_ALLOWED; MockLLM(reply=reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED)).start(8099).thread.join()"]

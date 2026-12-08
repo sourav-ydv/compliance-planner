@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+.env
+.env.*
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.coverage
+.vscode
+data/processed
+reports
+config/models.yaml
+client
+*.egg-info
+Dockerfile
+docker-compose.yml
