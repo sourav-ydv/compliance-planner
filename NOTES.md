@@ -21,6 +21,7 @@ Done:
 - `data/registry.json` with dates, status and relations (amends, replaces, clarifies).
 - `app/textnorm.py`, `app/corpus.py`, `app/verify.py` (quote checker) with tests.
 - OCR repair for text that is embedded as images in some PDFs (`data/page_fixes.json`, 97 pages). Corpus keeps both original and repaired text and matches a quote against either.
+- Eval file with three example scenarios and a test that checks their citations (84 tests pass).
 
 Check before moving on:
 - [x] `page_fixes.json` integrated into `app/corpus.py`, `pytest` shows 15 passed
@@ -40,6 +41,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Date trap: doc 14 is titled "as of 2026-10-10" but a footnote says "w.e.f. 09-11-2026". Pass the current date into the prompt.
 - Doc 03 contradicts itself on registration below the threshold (Part B.3 vs Part B.2). Good "documents don't settle this" case.
 - Some phrases in the PDFs are images, not text (for example doc 03 page 6, "on brokers' cloud"). OCR output is in `page_fixes.json`; it has some noise on docs 09 and 10.
+- Doc 14 supersedes doc 13 for the research analyst scenario.
 
 ## Design decisions
 
@@ -70,6 +72,6 @@ Record every wrong or invented answer here with how it was caught and what chang
 
 ## Next
 
-1. Write the three example scenario answers into `eval/scenarios.jsonl`.
-2. Build BM25 retrieval with registry-aware ranking, plus tests.
-3. Get a Groq API key, put it in `.env`, and add `.env.example`.
+1. Build BM25 retrieval with registry-aware ranking, plus tests.
+2. Get a Groq key, put it in .env, and add .env.example.
+3. Add the remaining eval scenarios (3 not-allowed, 3 unsettled, 2 amended or replaced).
