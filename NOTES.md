@@ -30,7 +30,10 @@ Done:
 - `POST /v1/plan` in `app/api.py` with JSON errors (422, 402, 429, 502, 504, 500), and `scripts/run_plan.py` to run one scenario without the server.
 - Config supports `reasoning_effort`, `max_output_tokens` and `tokens_per_minute` per model. Example config uses the Groq models my key can actually use (gpt-oss-120b and gpt-oss-20b).
 - First real run on Groq: 10 verified citations, 0 fixed, 0 rejected, about $0.0018 and 4.3 s.
-- 182 tests pass.
+- 20 eval scenarios in `eval/scenarios.jsonl` (plan, not-allowed, unsettled and amended cases), all citations pass `check_quote`. The runner `scripts/run_eval.py` scores accuracy, hallucination rate, unsupported-claim rate, cost and latency, and paces its calls to stay under Groq's token limit.
+- Python client `planner_client` in `client/`: sync and async calls, typed replies, typed errors, retries that honour Retry-After. Installs with `pip install ./client`.
+- First baseline on 3 scenarios with gpt-oss-120b: accuracy 0.36, hallucination rate 0.03 (29 verified, 1 rejected), unsupported-claim rate 0.59, $0.0017 per answer, about 4.4 s.
+- 378 tests pass.
 
 
 ## Document findings
@@ -44,7 +47,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Black-box scenario: doc 01 says the algo provider must register as a Research Analyst. Doc 05 para 7.1.3.1.2 needs the RA certificate and undertakings. FAQ Q4 says an RA must become an algo provider, and one provider hosting black-box algos of several third-party RAs is not possible. Doc 05 para 14 says strategies run on the broker's servers. Whether one hidden-logic strategy can run across several brokers without exposing its logic is an open question.
 - Shared API key: doc 01 requires a unique vendor-client-specific API key and an empanelled provider. The broker is the principal and the provider is its agent.
 - Date trap: doc 14 is titled "as of 2026-10-10" but a footnote says "w.e.f. 09-11-2026". Pass the current date into the prompt.
-- Doc 03 contradicts itself on registration below the threshold (Part B.3 vs Part B.2). Good "documents don't settle this" case.
+- Doc 03 Part B.3 is partly dropped by the PDF text layer. The repaired text says algos below the threshold need no registration, so this is not a real contradiction. Check that retrieval shows the repaired version.
 - Some phrases in the PDFs are images, not text (for example doc 03 page 6, "on brokers' cloud"). OCR output is in `page_fixes.json`; it has some noise on docs 09 and 10.
 - Doc 14 supersedes doc 13 for the research analyst scenario.
 
@@ -74,7 +77,7 @@ Deadline: Friday 11 December 2026 (time as in HR's email; a WhatsApp message sai
 | Date | Work |
 |---|---|
 | Tue 8 Dec | Done: retrieval, config loader, OpenAI and Anthropic adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix |
-| Wed 9 Dec | Thread C: remaining eval scenarios (20+, including 3 not-allowed, 3 unsettled, 2 amended), runner and metrics. Thread D: pip-installable client (sync and async, typed exceptions, tests). Start the write-up skeleton. Then thread H: analyse step before retrieval and claim-check step after the draft, so the optimizer has three model steps |
+| Wed 9 Dec | Done early on Tue: thread C (eval set, runner, metrics) and thread D (client). Remaining: write-up skeleton, thread H (analyse step before retrieval, claim-check step after the draft, so the optimizer has three model steps) |
 | Thu 10 Dec | Thread E: rate limiter, 25 parallel requests, retries with backoff, timeouts, fallback, cost caps, load test. Thread G in parallel: Docker and `docker compose up`. Then thread F: optimize (`config/selected.yaml`, `reports/optimize.csv`) |
 | Fri 11 Dec | Buffer: README polish, 2-page PDF with the real numbers, final checks, submit |
 
@@ -88,12 +91,14 @@ Record every wrong or invented answer here with how it was caught and what chang
 - First real Groq run: the gpt-oss model spent its output budget thinking, so the JSON was cut off. The retry then hit the 8,000 tokens per minute limit, which hid the real cause. Fixed with a finish-reason check, low reasoning effort, 6 excerpts, and the raw reply shown in errors.
 - The model said the order-per-second threshold is not in the documents, but it is (10 OPS). Retrieval with 6 excerpts missed the page. Caught by comparing with my own eval scenario.
 - A verified quote was attached to a claim it does not support: the "basket orders" item in not_allowed cites a line that only says API orders count as algo orders. Caught by reading the output. Needs a key-point check in the eval runner, and maybe a cheap claim-support check.
+- Eval baseline accuracy is only 0.36. Answers cover static IP, the undertaking, registration and the six-month audit, but miss things the eval expects (risk management system, 5-year audit trail, 2FA, the 10 OPS value). One search with 6 excerpts cannot cover a broad scenario. Caught by the eval runner. To fix: analyse step that makes several searches.
+- The unsupported-claim rate of 0.59 is probably too high: the word-overlap check flags honest paraphrases as well as real mismatches such as the basket orders item. To check with the judge option once.
+
 
 ## Next
 
-1. Thread C: remaining eval scenarios (20+, with 3 not-allowed, 3 unsettled, 2 amended or replaced), runner and metrics (accuracy, hallucination rate, cost, latency).
-2. Thread D: pip-installable client with sync and async calls, typed exceptions and tests.
-3. Add an analyse step before retrieval (fixes the OPS retrieval miss) and a claim-check step after the draft (fixes unsupported claims), so the optimizer chooses a model for each of three steps.
-4. Thursday: rate limiter that counts tokens per minute, 25 parallel requests, retries, fallback, cost caps, load test; Docker; then optimize.
-5. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-6. Confirm the exact deadline time with HR (11 or 13 December).
+1. Thread H: analyse step before retrieval and claim-check step after the draft, each with its own model in the config.
+2. Rerun the eval after thread H and compare with the baseline (0.36 accuracy, 0.59 unsupported).
+3. Thursday: rate limiter that counts tokens per minute, 25 parallel requests, retries, fallback, cost caps, load test; Docker; then optimize.
+4. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
+5. Confirm the exact deadline time with HR (11 or 13 December).
