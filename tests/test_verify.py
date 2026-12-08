@@ -77,3 +77,9 @@ def test_corrigendum_iso_change_is_on_page_three(real):
     f = "08_NSE_2025-09-19_Corrigendum.pdf"
     assert check_quote(real, f, 3, q).ok
     assert check_quote(real, f, 1, q).found_page == 3
+
+
+@needs_data
+def test_image_text_recovered(real):
+    r = check_quote(real, "03", 6, "should be hosted on brokers' cloud servers")
+    assert r.ok

@@ -7,13 +7,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Corpus:
-    def __init__(self, pages, registry=None):
+    def __init__(self, pages, registry=None, fixes=None):
+        fixes = fixes or {}
         self.pages = {}
         self.skeletons = {}
         for p in pages:
             key = (p["doc_id"], p["page"])
-            self.pages[key] = p["text"]
-            self.skeletons[key] = skeleton(p["text"])
+            fixed = fixes.get(f"{p['doc_id']}:{p['page']}")
+            self.pages[key] = fixed if fixed else p["text"]
+            self.skeletons[key] = skeleton(p["text"] + "\n" + fixed) if fixed else skeleton(p["text"])
         self.registry = registry or {"documents": [], "edges": []}
         self.files = {d["file"]: d["id"] for d in self.registry["documents"]}
 
@@ -24,7 +26,9 @@ class Corpus:
             pages = [json.loads(line) for line in f]
         registry_path = root / "data" / "registry.json"
         registry = json.loads(registry_path.read_text(encoding="utf-8")) if registry_path.exists() else None
-        return cls(pages, registry)
+        fixes_path = root / "data" / "page_fixes.json"
+        fixes = json.loads(fixes_path.read_text(encoding="utf-8")) if fixes_path.exists() else None
+        return cls(pages, registry, fixes)
 
     def doc_id(self, document):
         document = str(document).strip()
