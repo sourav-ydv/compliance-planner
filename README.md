@@ -121,3 +121,44 @@ python scripts\run_eval.py --model groq-gpt-oss-120b --ids am_market_orders_nnf,
 ```
 
 Groq's free tier allows 8,000 tokens per minute per model, and it counts the reserved output (prompt plus `max_output_tokens`, about 6,400 tokens per call). The runner keeps a 60-second window of tokens used and waits before the next call, so a full run takes about one minute per scenario (around 20 minutes per model). The limit comes from `limits.tokens_per_minute` in the config. `--tokens-per-minute N` overrides it (0 turns pacing off), and `--delay-s` adds a fixed pause between calls. If a call fails (429, timeout, bad JSON), the scenario is written as an error row and the run carries on.
+## Python client
+
+`client/` is a small package so other code can call the API without knowing the server. Install it from the repo root with the venv active:
+
+```powershell
+pip install ./client
+```
+
+Sync:
+
+```python
+from planner_client import PlanClient
+
+with PlanClient("http://localhost:8000") as client:
+    result = client.plan("A fintech app wants to place orders for its users with one shared API key. Is this allowed?", max_cost_usd=0.05)
+print(result.plan[0].step, result.plan[0].citations[0].document, result.usage.cost_usd)
+```
+
+Async:
+
+```python
+from planner_client import AsyncPlanClient
+
+async with AsyncPlanClient("http://localhost:8000") as client:
+    result = await client.plan("...")
+```
+
+The reply comes back as dataclasses: `PlanResponse` with `plan`, `not_allowed`, `open_questions`, `usage` and `citation_counts`.
+
+Errors all inherit from `PlanError` and carry `status`, `error_type` and `message`: `InvalidRequest` (422), `BudgetExceeded` (402), `RateLimited` (429, with `retry_after`), `PlanTimeout` (504 or no reply in time), `ServerError` (500, 502), `PlanConnectionError` (server not reachable).
+
+Retries: by default 2 more tries for 429, 502, 504, timeouts and connection errors. The wait doubles each time with some random jitter, and a 429 waits the `Retry-After` the server sends. 402, 422 and 500 are never retried because the same request would fail the same way.
+
+Try it against the running server:
+
+```powershell
+python client\examples\try_plan.py
+python client\examples\try_plan.py --async
+```
+
+Tests: `pytest client/tests` (no server or key needed). `tests/test_client_against_api.py` also runs the client against the real app with the mock LLM.
