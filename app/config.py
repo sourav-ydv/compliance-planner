@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 APIS = ("openai", "anthropic")
 LIMIT_NAMES = {"requests_per_minute", "max_concurrent", "timeout_s", "max_output_tokens", "tokens_per_minute"}
 REASONING_EFFORTS = ("none", "default", "low", "medium", "high")
+STEP_NAMES = ("analyse", "draft", "check")
 
 
 class ConfigError(Exception):
@@ -121,14 +122,18 @@ def parse_model(raw, index):
     )
 
 
-def load_models(path):
+def read_yaml(path):
     path = Path(path)
     if not path.exists():
         raise ConfigError(f"config file not found: {path}")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise ConfigError(f"{path} is not valid YAML: {e}") from e
+
+
+def load_models(path):
+    data = read_yaml(path)
     if not isinstance(data, dict) or not isinstance(data.get("models"), list) or not data["models"]:
         raise ConfigError(f"{path} must have a non-empty 'models:' list")
     models = {}
@@ -138,6 +143,27 @@ def load_models(path):
             raise ConfigError(f"duplicate model id '{model.id}'")
         models[model.id] = model
     return models
+
+
+def parse_steps(raw, models, where):
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where}: steps must be a mapping like {{draft: model-id}}")
+    unknown = set(raw) - set(STEP_NAMES)
+    if unknown:
+        raise ConfigError(f"{where}: unknown steps {sorted(unknown)}, use {list(STEP_NAMES)}")
+    for step, model_id in raw.items():
+        if model_id not in models:
+            raise ConfigError(f"{where}: step '{step}' uses model '{model_id}', which is not in the models list")
+    return dict(raw)
+
+
+def load_steps(path, models):
+    data = read_yaml(path)
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} must be a mapping")
+    return parse_steps(data.get("steps"), models, str(path))
 
 
 def load_env_file(path=None):

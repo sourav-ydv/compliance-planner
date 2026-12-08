@@ -49,3 +49,8 @@ models:
     model: claude-sonnet-4-6
     price_per_million_tokens: {input: 3.00, output: 15.00}
     limits: {requests_per_minute: 50, max_concurrent: 10, timeout_s: 90, max_output_tokens: 4096}
+
+steps:
+  analyse: groq-gpt-oss-20b
+  draft: groq-gpt-oss-120b
+  check: groq-gpt-oss-20b
