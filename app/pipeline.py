@@ -1,22 +1,37 @@
 import json
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
-from app.config import ConfigError
+from app.config import STEP_NAMES, ConfigError
 from app.corpus import Corpus
-from app.llm import build_adapter, estimate_tokens
+from app.llm import LLMError, build_adapter, estimate_tokens
 from app.retrieve import Retriever
 from app.verify import check_quote
 
-DEFAULT_TOP_K = 6
+DEFAULT_TOP_K = 8
+ANALYSE_MAX_TOKENS = 1024
+CHECK_MAX_TOKENS = 2048
+MAX_TOPICS = 8
+MAX_QUERIES = 5
+MAX_TEXT = 200
+
+ANALYSE_PROMPT = """You prepare the research for a question about algorithmic trading rules in India (SEBI and NSE circulars).
+Read the scenario and list what a compliant plan for it must cover: who must register or be empanelled, what the broker
+must set up and keep checking, what the client may and may not do, limits and thresholds, deadlines, and records.
+Write up to 8 short topics and up to 5 search queries. A query is a few keywords in the words a circular would use.
+Together the queries must cover all the topics. Do not answer the scenario.
+Reply with one JSON object and nothing else, in this shape:
+{"topics": ["..."], "queries": ["..."]}"""
 
 SYSTEM_PROMPT = """You are a compliance assistant for algorithmic trading rules in India.
 Answer only from the document excerpts you are given. Do not use outside knowledge.
 Each excerpt has a document name, a page number and a status.
 If a document is marked SUPERSEDED or AMENDED, prefer the document that replaces or amends it.
 If two documents disagree, the newer one in force wins. If the excerpts do not settle a point, put it in open_questions.
+If you are given topics to cover, cover each one in plan, not_allowed or open_questions. If the excerpts say nothing
+about a topic, put it in open_questions instead of guessing.
 Every item in plan and not_allowed needs citations. A citation has the document name exactly as given, the page number,
 and a quote copied word for word from that page, under 25 words. Never write a quote you cannot see in the excerpts.
 Reply with one JSON object and nothing else, in this shape:
@@ -24,6 +39,12 @@ Reply with one JSON object and nothing else, in this shape:
  "not_allowed": [{"what": "", "alternative": "", "citations": [{"document": "", "page": 1, "quote": ""}]}],
  "open_questions": [{"question": "", "why_unclear": ""}]}
 This is an engineering exercise, not legal advice."""
+
+CHECK_PROMPT = """You review the citations of a compliance answer. Each claim is followed by the quotes cited for it.
+For each quote, decide if the quote on its own states or directly backs its claim. A quote that is about something else,
+or only shares some words with the claim, does not support it.
+Reply with one JSON object and nothing else, with one entry for every quote id, in this shape:
+{"verdicts": [{"id": "Q1", "supports": true}]}"""
 
 
 class BadModelOutput(Exception):
@@ -56,6 +77,83 @@ class PlanResult:
     latency_ms: int
     model_id: str
     citation_counts: dict
+    steps: list = field(default_factory=list)
+    topics: list = field(default_factory=list)
+    queries: list = field(default_factory=list)
+
+
+class Chain:
+    def __init__(self, models, max_cost_usd=None, pacer=None):
+        self.models = models
+        self.max_cost_usd = max_cost_usd
+        self.pacer = pacer
+        self.steps = []
+
+    def spent(self):
+        return sum(s["cost_usd"] for s in self.steps)
+
+    def entry(self, step):
+        for s in self.steps:
+            if s["step"] == step:
+                return s
+        s = {"step": step, "model": self.models[step].id, "status": "ok", "input_tokens": 0, "output_tokens": 0,
+             "cost_usd": 0.0, "latency_ms": 0}
+        self.steps.append(s)
+        return s
+
+    def mark(self, step, status, note):
+        s = self.entry(step)
+        s["status"] = status
+        s["note"] = note[:300]
+
+    def check_budget(self, step, cfg, system, user, max_tokens):
+        if self.max_cost_usd is None:
+            return
+        worst = cfg.cost(estimate_tokens(system + user), max_tokens)
+        if self.spent() + worst > self.max_cost_usd:
+            raise BudgetExceeded(f"step {step}: spent {self.spent():.4f} USD plus worst-case {worst:.4f} USD "
+                                 f"is above max_cost_usd {self.max_cost_usd}")
+
+    def call(self, step, system, user, max_tokens=None):
+        cfg = self.models[step]
+        max_tokens = min(max_tokens or cfg.limits.max_output_tokens, cfg.limits.max_output_tokens)
+        self.check_budget(step, cfg, system, user, max_tokens)
+        reserve = estimate_tokens(system + user) + max_tokens
+        if self.pacer:
+            self.pacer.wait_for(cfg, reserve)
+        adapter = build_adapter(cfg)
+        try:
+            result = adapter.complete(system, user, max_tokens)
+        except LLMError:
+            if self.pacer:
+                self.pacer.record(cfg, reserve)
+            raise
+        finally:
+            adapter.close()
+        if self.pacer:
+            self.pacer.record(cfg, max(reserve, result.input_tokens + result.output_tokens))
+        s = self.entry(step)
+        s["input_tokens"] += result.input_tokens
+        s["output_tokens"] += result.output_tokens
+        s["cost_usd"] += result.cost_usd
+        s["latency_ms"] += int(result.latency_s * 1000)
+        return result
+
+
+def all_steps(cfg):
+    return {step: cfg for step in STEP_NAMES}
+
+
+def pick_steps(steps=None):
+    value = steps or os.environ.get("PLAN_STEPS") or ",".join(STEP_NAMES)
+    names = value.split(",") if isinstance(value, str) else value
+    chosen = [s.strip() for s in names if s.strip()]
+    unknown = [s for s in chosen if s not in STEP_NAMES]
+    if unknown:
+        raise ConfigError(f"unknown steps {unknown}, use some of {list(STEP_NAMES)}")
+    if "draft" not in chosen:
+        raise ConfigError("steps must include draft")
+    return tuple(s for s in STEP_NAMES if s in chosen)
 
 
 def describe_hit(hit, files):
@@ -66,9 +164,12 @@ def describe_hit(hit, files):
     return line + "]\n" + hit.text
 
 
-def build_prompt(scenario, hits, files, today):
+def build_prompt(scenario, hits, files, today, topics=()):
     excerpts = "\n\n".join(describe_hit(h, files) for h in hits)
-    return f"Today's date: {today}\n\nExcerpts:\n\n{excerpts}\n\nScenario:\n{scenario}\n\nReturn the JSON object now."
+    prompt = f"Today's date: {today}\n\nExcerpts:\n\n{excerpts}\n\nScenario:\n{scenario}\n\n"
+    if topics:
+        prompt += "Topics to cover:\n" + "\n".join(f"- {t}" for t in topics) + "\n\n"
+    return prompt + "Return the JSON object now."
 
 
 def parse_json(text):
@@ -94,6 +195,32 @@ def clean_list(data, name):
     if not all(isinstance(i, dict) for i in items):
         raise BadModelOutput(f"'{name}' must contain objects")
     return items
+
+
+def clean_strings(value, limit):
+    if not isinstance(value, list):
+        return []
+    return [v.strip()[:MAX_TEXT] for v in value if isinstance(v, str) and v.strip()][:limit]
+
+
+def read_analysis(text):
+    data = parse_json(text)
+    queries = clean_strings(data.get("queries"), MAX_QUERIES)
+    if not queries:
+        raise BadModelOutput("analyse reply has no queries")
+    return clean_strings(data.get("topics"), MAX_TOPICS), queries
+
+
+def analyse(chain, scenario, today):
+    user = f"Today's date: {today}\n\nScenario:\n{scenario}\n\nReturn the JSON object now."
+    try:
+        result = chain.call("analyse", ANALYSE_PROMPT, user, ANALYSE_MAX_TOKENS)
+        return read_analysis(result.text)
+    except BudgetExceeded as e:
+        chain.mark("analyse", "skipped", str(e))
+    except (LLMError, BadModelOutput) as e:
+        chain.mark("analyse", "fallback", f"{type(e).__name__}: {e}")
+    return [], []
 
 
 def verify_citations(corpus, files, citations, counts):
@@ -127,24 +254,71 @@ def describe_reply(result):
     return f"finish_reason={result.finish_reason}, reply starts: {result.text[:300]!r}"
 
 
-def ask_model(adapter, user):
-    used = {"input": 0, "output": 0, "cost": 0.0}
+def ask_draft(chain, user):
     prompt = user
     for attempt in range(2):
-        result = adapter.complete(SYSTEM_PROMPT, prompt)
-        used["input"] += result.input_tokens
-        used["output"] += result.output_tokens
-        used["cost"] += result.cost_usd
+        result = chain.call("draft", SYSTEM_PROMPT, prompt)
         try:
-            return parse_json(result.text), used
+            return parse_json(result.text)
         except BadModelOutput as e:
             if result.finish_reason == "length":
-                limit = adapter.cfg.limits.max_output_tokens
+                limit = chain.models["draft"].limits.max_output_tokens
                 raise BadModelOutput(f"reply was cut off at max_output_tokens={limit}, raise it in the model config "
                                      f"({describe_reply(result)})") from e
             if attempt == 1:
                 raise BadModelOutput(f"{e} ({describe_reply(result)})") from e
             prompt = user + f"\n\nYour last reply was rejected: {e}. Reply with only the JSON object."
+
+
+def claim_text(item):
+    if "what" in item:
+        return item.get("what", "")
+    return f"{item.get('step', '')} {item.get('why', '')}"
+
+
+def build_check_prompt(items, today):
+    lines = [f"Today's date: {today}", ""]
+    n = 0
+    for c, item in enumerate(items, 1):
+        lines.append(f"Claim C{c}: {claim_text(item)}")
+        for citation in item["citations"]:
+            n += 1
+            lines.append(f"  Q{n}: \"{citation['quote']}\"")
+    return "\n".join(lines) + "\n\nReturn the JSON object now."
+
+
+def read_verdicts(text):
+    verdicts = parse_json(text).get("verdicts")
+    if not isinstance(verdicts, list):
+        raise BadModelOutput("check reply has no verdicts list")
+    return {v["id"]: v["supports"] for v in verdicts
+            if isinstance(v, dict) and isinstance(v.get("id"), str) and isinstance(v.get("supports"), bool)}
+
+
+def apply_verdicts(items, verdicts):
+    removed, n = 0, 0
+    for item in items:
+        kept = []
+        for citation in item["citations"]:
+            n += 1
+            if verdicts.get(f"Q{n}") is False:
+                removed += 1
+            else:
+                kept.append(citation)
+        item["citations"] = kept
+        item["unsupported"] = not kept
+    return removed
+
+
+def check_support(chain, items, today):
+    if not any(item["citations"] for item in items):
+        return 0
+    try:
+        result = chain.call("check", CHECK_PROMPT, build_check_prompt(items, today), CHECK_MAX_TOKENS)
+        return apply_verdicts(items, read_verdicts(result.text))
+    except (BudgetExceeded, LLMError, BadModelOutput) as e:
+        chain.mark("check", "skipped", f"{type(e).__name__}: {e}")
+        return 0
 
 
 def pick_top_k(top_k=None):
@@ -158,29 +332,24 @@ def pick_top_k(top_k=None):
     return value
 
 
-def check_budget(cfg, system, user, max_cost_usd):
-    if max_cost_usd is None:
-        return
-    worst = cfg.cost(estimate_tokens(system + user), cfg.limits.max_output_tokens)
-    if worst > max_cost_usd:
-        raise BudgetExceeded(f"estimated worst-case cost {worst:.4f} USD is above max_cost_usd {max_cost_usd}")
-
-
-def run_plan(scenario, cfg, resources, today=None, max_cost_usd=None, top_k=None):
+def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=None, steps=None, pacer=None):
     started = time.perf_counter()
     today = today or date.today().isoformat()
-    hits = resources.retriever.search(scenario, k=pick_top_k(top_k))
-    user = build_prompt(scenario, hits, resources.files, today)
-    check_budget(cfg, SYSTEM_PROMPT, user, max_cost_usd)
-    adapter = build_adapter(cfg)
-    try:
-        data, used = ask_model(adapter, user)
-    finally:
-        adapter.close()
-    counts = {"verified": 0, "fixed": 0, "rejected": 0}
+    models = models if isinstance(models, dict) else all_steps(models)
+    steps = pick_steps(steps)
+    k = pick_top_k(top_k)
+    chain = Chain(models, max_cost_usd, pacer)
+    topics, queries = analyse(chain, scenario, today) if "analyse" in steps else ([], [])
+    hits = resources.retriever.search_many([scenario] + queries, k=k)
+    data = ask_draft(chain, build_prompt(scenario, hits, resources.files, today, topics))
+    counts = {"verified": 0, "fixed": 0, "rejected": 0, "removed": 0}
     corpus, files = resources.corpus, resources.files
     plan = verify_items(corpus, files, clean_list(data, "plan"), counts)
     not_allowed = verify_items(corpus, files, clean_list(data, "not_allowed"), counts)
     questions = clean_list(data, "open_questions")
-    return PlanResult(plan, not_allowed, questions, used["input"], used["output"], used["cost"],
-                      int((time.perf_counter() - started) * 1000), cfg.id, counts)
+    if "check" in steps:
+        counts["removed"] = check_support(chain, plan + not_allowed, today)
+    return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),
+                      sum(s["output_tokens"] for s in chain.steps), chain.spent(),
+                      int((time.perf_counter() - started) * 1000), models["draft"].id, counts, chain.steps,
+                      topics, queries)

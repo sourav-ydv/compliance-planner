@@ -55,7 +55,7 @@ def test_prompt_marks_superseded_document_with_changed_by(resources):
 def test_happy_path_keeps_verified_citations(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED)
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.citation_counts == {"verified": 2, "fixed": 0, "rejected": 0}
+    assert result.citation_counts == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 0}
     assert result.plan[0]["citations"][0]["document"] == DOC_03
     assert result.plan[0]["unsupported"] is False
     assert result.open_questions[0]["question"]
@@ -64,7 +64,7 @@ def test_happy_path_keeps_verified_citations(mock_llm, make_cfg, resources):
 
 def test_prompt_sent_to_model_has_date_and_excerpts(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN)
-    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
     sent = json.dumps(mock_llm.requests[0]["body"]["messages"])
     assert "2026-12-08" in sent and "static IP" in sent
 
@@ -73,7 +73,7 @@ def test_invented_quote_is_rejected(mock_llm, make_cfg, resources):
     invented = citation(DOC_03, 2, "brokers may give a static IP to any retail client without an undertaking")
     mock_llm.reply = reply_with([invented], GOOD_NOT_ALLOWED)
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.citation_counts == {"verified": 1, "fixed": 0, "rejected": 1}
+    assert result.citation_counts == {"verified": 1, "fixed": 0, "rejected": 1, "removed": 0}
     assert result.plan[0]["citations"] == []
     assert result.plan[0]["unsupported"] is True
 
@@ -87,14 +87,14 @@ def test_unknown_document_is_rejected(mock_llm, make_cfg, resources):
 def test_wrong_page_is_fixed(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with([citation(DOC_03, 5, STATIC_IP_QUOTE)])
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.citation_counts == {"verified": 0, "fixed": 1, "rejected": 0}
+    assert result.citation_counts == {"verified": 0, "fixed": 1, "rejected": 0, "removed": 0}
     assert result.plan[0]["citations"][0]["page"] == 2
 
 
 def test_bad_json_then_good_json_retries_once(mock_llm, make_cfg, resources):
     replies = ["not json at all", reply_with(GOOD_PLAN)]
     mock_llm.reply = lambda request: replies.pop(0)
-    result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+    result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
     assert len(mock_llm.requests) == 2
     assert result.citation_counts["verified"] == 1
     assert result.input_tokens > 0
@@ -103,7 +103,7 @@ def test_bad_json_then_good_json_retries_once(mock_llm, make_cfg, resources):
 def test_bad_json_twice_raises(mock_llm, make_cfg, resources):
     mock_llm.reply = "still not json"
     with pytest.raises(BadModelOutput):
-        run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+        run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
     assert len(mock_llm.requests) == 2
 
 
@@ -116,7 +116,7 @@ def test_wrong_shape_raises(mock_llm, make_cfg, resources):
 def test_rate_limit_error_passes_through(mock_llm, make_cfg, resources):
     mock_llm.faults = [{"status": 429, "retry_after": 2}]
     with pytest.raises(LLMRateLimited):
-        run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+        run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
 
 
 def test_budget_too_small_stops_before_calling_model(mock_llm, make_cfg, resources):
@@ -145,24 +145,24 @@ def excerpts_sent(mock_llm):
     return mock_llm.requests[0]["body"]["messages"][1]["content"].count(" | page ")
 
 
-def test_default_top_k_is_six(mock_llm, make_cfg, resources, monkeypatch):
+def test_default_top_k_is_eight(mock_llm, make_cfg, resources, monkeypatch):
     monkeypatch.delenv("PLAN_TOP_K", raising=False)
     mock_llm.reply = reply_with(GOOD_PLAN)
-    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert excerpts_sent(mock_llm) == 6
+    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
+    assert excerpts_sent(mock_llm) == 8
 
 
 def test_top_k_argument_wins(mock_llm, make_cfg, resources, monkeypatch):
     monkeypatch.setenv("PLAN_TOP_K", "8")
     mock_llm.reply = reply_with(GOOD_PLAN)
-    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", top_k=3)
+    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", top_k=3, steps="draft")
     assert excerpts_sent(mock_llm) == 3
 
 
 def test_top_k_from_environment(mock_llm, make_cfg, resources, monkeypatch):
     monkeypatch.setenv("PLAN_TOP_K", "4")
     mock_llm.reply = reply_with(GOOD_PLAN)
-    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
     assert excerpts_sent(mock_llm) == 4
 
 
@@ -177,7 +177,7 @@ def test_cut_off_reply_is_not_retried(mock_llm, make_cfg, resources):
     mock_llm.reply = '{"plan": [{"step": "Collect a static'
     mock_llm.finish_reason = "length"
     with pytest.raises(BadModelOutput) as e:
-        run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+        run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
     assert len(mock_llm.requests) == 1
     message = str(e.value)
     assert "max_output_tokens=2048" in message and "finish_reason=length" in message
@@ -197,6 +197,6 @@ def test_typical_prompt_fits_groq_free_minute(resources):
     with open("eval/scenarios.jsonl", encoding="utf-8") as f:
         scenarios = [json.loads(line)["scenario"] for line in f]
     for s in scenarios:
-        hits = resources.retriever.search(s, k=DEFAULT_TOP_K)
-        prompt = build_prompt(s, hits, resources.files, "2026-12-08")
+        hits = resources.retriever.search_many([s], k=DEFAULT_TOP_K)
+        prompt = build_prompt(s, hits, resources.files, "2026-12-08", ["x" * 200] * 8)
         assert estimate_tokens(SYSTEM_PROMPT + prompt) + 4096 <= 8000

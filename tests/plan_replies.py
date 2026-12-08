@@ -1,5 +1,7 @@
 import json
 
+from app.pipeline import ANALYSE_PROMPT, CHECK_PROMPT
+
 DOC_03 = "03_NSE_2025-05-05_Implementation-Standards.pdf"
 DOC_12 = "12_NSE_2026-11-20_Static-IP-Undertaking.pdf"
 STATIC_IP_QUOTE = "clients must mandatorily provide the stockbroker with a static IP address(es)"
@@ -24,3 +26,30 @@ def citation(document, page, quote):
 
 GOOD_PLAN = [citation(DOC_03, 2, STATIC_IP_QUOTE)]
 GOOD_NOT_ALLOWED = [citation(DOC_12, 2, NO_STATIC_IP_QUOTE)]
+
+
+def step_of(request):
+    body = request["body"]
+    system = body.get("system") or body["messages"][0]["content"]
+    if system == ANALYSE_PROMPT:
+        return "analyse"
+    if system == CHECK_PROMPT:
+        return "check"
+    return "draft"
+
+
+def analysis_reply(queries, topics=()):
+    return json.dumps({"topics": list(topics), "queries": list(queries)})
+
+
+def verdicts_reply(*supports):
+    return json.dumps({"verdicts": [{"id": f"Q{n}", "supports": s} for n, s in enumerate(supports, 1)]})
+
+
+def chain_replies(analyse, draft, check):
+    replies = {"analyse": analyse, "draft": draft, "check": check}
+
+    def reply(request):
+        value = replies[step_of(request)]
+        return value(request) if callable(value) else value
+    return reply
