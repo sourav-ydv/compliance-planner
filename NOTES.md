@@ -26,7 +26,11 @@ Done:
 - BM25 retrieval in `app/retrieve.py`, ranked with the registry so superseded documents sink but stay findable.
 - YAML model config loader in `app/config.py`, with a clear error for any bad entry. Example in `config/models.example.yaml`, keys only through environment variables (`.env.example`).
 - OpenAI-compatible and Anthropic adapters in `app/llm.py`, and a mock LLM server in `tests/mock_llm.py` that speaks both formats.
-- 124 tests pass.
+- Pipeline in `app/pipeline.py`: retrieves excerpts, asks the model for a plan as JSON, and checks every quote with `check_quote`. Quotes on the wrong page are fixed, invented ones are dropped and counted.
+- `POST /v1/plan` in `app/api.py` with JSON errors (422, 402, 429, 502, 504, 500), and `scripts/run_plan.py` to run one scenario without the server.
+- Config supports `reasoning_effort`, `max_output_tokens` and `tokens_per_minute` per model. Example config uses the Groq models my key can actually use (gpt-oss-120b and gpt-oss-20b).
+- First real run on Groq: 10 verified citations, 0 fixed, 0 rejected, about $0.0018 and 4.3 s.
+- 182 tests pass.
 
 
 ## Document findings
@@ -46,7 +50,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 
 ## Design decisions
 
-- Pipeline: (1) analyse scenario [LLM], (2) retrieve [no LLM], (3) draft plan as JSON with quotes [LLM], (4) verify quotes and repair or drop unsupported claims [code, optional LLM].
+- Pipeline today: retrieve (code), draft (model), verify quotes (code). Planned: add an analyse step before retrieval and a claim-check step after the draft, so the optimizer has more than one model step to choose for.
 - Retrieval: BM25 plus a registry layer that demotes superseded documents. No embeddings or vector DB unless the eval shows retrieval misses.
 - Citations are checked by code: the quote must appear on the cited page after normalisation. This gives a deterministic hallucination rate. Statuses: ok, wrong_page (fix the page), not_found, too_short, unknown_document.
 - Known limit: skeleton matching (lowercase letters and digits only) could in theory match across word boundaries. The 20-character minimum makes this very unlikely.
@@ -56,6 +60,11 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Adapters never retry. Retries, backoff and fallback will live in one separate place so they can be tested on their own.
 - The config stores only the name of the environment variable that holds a key. Prices are real list prices even for free models, so cost numbers mean something.
 - Errors from the HTTP library are turned into our own error types in one function (connect problems, timeouts, rate limits, server errors, bad replies).
+- Groq's free tier allows 8,000 tokens per minute per model, so the rate limiter has to count tokens as well as requests.
+- The prompt uses 6 excerpts by default (argument, then `PLAN_TOP_K`, then 6) so one request fits in the token budget.
+- If the model's reply is not valid JSON and it stopped because of the length limit, the pipeline does not retry, since the retry would be cut off too and use more of the minute's tokens. Other bad JSON gets one retry.
+- `reasoning_effort` is only sent when the config sets it, so models like Ollama never see an unknown field.
+- `check_quote` proves a quote exists on the page. It does not prove the quote supports the claim next to it. The eval runner has to cover that.
 
 
 ## Plan
@@ -64,8 +73,8 @@ Deadline: Friday 11 December 2026 (time as in HR's email; a WhatsApp message sai
 
 | Date | Work |
 |---|---|
-| Tue 8 Dec | Thread A: BM25 retrieval, config loader, OpenAI and Anthropic adapters, reusable mock LLM server, `.env.example`. Thread B: draft, verify, `POST /v1/plan` with JSON errors (thin end-to-end version) |
-| Wed 9 Dec | Thread C: remaining eval scenarios (20+, including 3 not-allowed, 3 unsettled, 2 amended), runner and metrics. Thread D: pip-installable client (sync and async, typed exceptions, tests). Start the write-up skeleton |
+| Tue 8 Dec | Done: retrieval, config loader, OpenAI and Anthropic adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix |
+| Wed 9 Dec | Thread C: remaining eval scenarios (20+, including 3 not-allowed, 3 unsettled, 2 amended), runner and metrics. Thread D: pip-installable client (sync and async, typed exceptions, tests). Start the write-up skeleton. Then thread H: analyse step before retrieval and claim-check step after the draft, so the optimizer has three model steps |
 | Thu 10 Dec | Thread E: rate limiter, 25 parallel requests, retries with backoff, timeouts, fallback, cost caps, load test. Thread G in parallel: Docker and `docker compose up`. Then thread F: optimize (`config/selected.yaml`, `reports/optimize.csv`) |
 | Fri 11 Dec | Buffer: README polish, 2-page PDF with the real numbers, final checks, submit |
 
@@ -76,11 +85,15 @@ Record every wrong or invented answer here with how it was caught and what chang
 - A test that connects to a dead port failed on my Windows machine. Windows hangs until the connect times out instead of refusing at once, so the code raised a timeout error instead of a connection error. Caught by pytest. Fixed by treating a connect timeout as a connection error, with a new test for it.
 - The first mock LLM server only queued 5 connections, so the 25-parallel-calls test failed. Fixed in `tests/mock_llm.py`. Same server will be used for the load test later.
 - Generated files came with many comments. Removed them all and added a no-comments rule for later work.
+- First real Groq run: the gpt-oss model spent its output budget thinking, so the JSON was cut off. The retry then hit the 8,000 tokens per minute limit, which hid the real cause. Fixed with a finish-reason check, low reasoning effort, 6 excerpts, and the raw reply shown in errors.
+- The model said the order-per-second threshold is not in the documents, but it is (10 OPS). Retrieval with 6 excerpts missed the page. Caught by comparing with my own eval scenario.
+- A verified quote was attached to a claim it does not support: the "basket orders" item in not_allowed cites a line that only says API orders count as algo orders. Caught by reading the output. Needs a key-point check in the eval runner, and maybe a cheap claim-support check.
 
 ## Next
 
-1. Thread B: draft step, verify step, `POST /v1/plan` with JSON errors (thin end-to-end version).
-2. Set `GROQ_API_KEY` in `.env` and in PowerShell, pull one small Ollama model, check that Docker Desktop runs.
-3. Check the model names and prices in `config/models.example.yaml` against the Groq and Anthropic pricing pages.
-4. Confirm the exact deadline time in HR's email, and ask HR whether it is 11 or 13 December.
-5. Thread C and D on Wednesday: remaining eval scenarios with metrics, and the client library.
+1. Thread C: remaining eval scenarios (20+, with 3 not-allowed, 3 unsettled, 2 amended or replaced), runner and metrics (accuracy, hallucination rate, cost, latency).
+2. Thread D: pip-installable client with sync and async calls, typed exceptions and tests.
+3. Add an analyse step before retrieval (fixes the OPS retrieval miss) and a claim-check step after the draft (fixes unsupported claims), so the optimizer chooses a model for each of three steps.
+4. Thursday: rate limiter that counts tokens per minute, 25 parallel requests, retries, fallback, cost caps, load test; Docker; then optimize.
+5. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
+6. Confirm the exact deadline time with HR (11 or 13 December).
