@@ -14,6 +14,7 @@ Given a business scenario about algorithmic trading in India, return a compliant
 - Never commit API keys or `data/processed/`. Keep `.env.example` updated.
 - Page numbers are 1-based PDF page indexes. DOCX files have no pages, so they use page 1 (decide whether to switch to paragraph numbers and note it in the README).
 
+
 ## Status
 
 Done:
@@ -22,11 +23,11 @@ Done:
 - `app/textnorm.py`, `app/corpus.py`, `app/verify.py` (quote checker) with tests.
 - OCR repair for text that is embedded as images in some PDFs (`data/page_fixes.json`, 97 pages). Corpus keeps both original and repaired text and matches a quote against either.
 - Eval file with three example scenarios and a test that checks their citations (84 tests pass).
+- BM25 retrieval in `app/retrieve.py`, ranked with the registry so superseded documents sink but stay findable.
+- YAML model config loader in `app/config.py`, with a clear error for any bad entry. Example in `config/models.example.yaml`, keys only through environment variables (`.env.example`).
+- OpenAI-compatible and Anthropic adapters in `app/llm.py`, and a mock LLM server in `tests/mock_llm.py` that speaks both formats.
+- 124 tests pass.
 
-Check before moving on:
-- [x] `page_fixes.json` integrated into `app/corpus.py`, `pytest` shows 15 passed
-- [x] README mentions the image-text fix
-- [x] Everything pushed
 
 ## Document findings
 
@@ -51,6 +52,11 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Known limit: skeleton matching (lowercase letters and digits only) could in theory match across word boundaries. The 20-character minimum makes this very unlikely.
 - A mock LLM server in the repo speaks both OpenAI and Anthropic formats and can inject 429s, timeouts and latency, so load, retry and budget tests cost nothing.
 - Optimizer: cache each step's output so changing one step only re-runs later steps, screen each model per step on a small stratified subset, run successive halving on survivors, enforce a hard spend ledger, write every trial to `reports/optimize.csv`.
+- Ranking: BM25 score multiplied by a status factor (in force 1.0, partly amended 0.9, superseded 0.3), with at most a few hits per document, so one document can't fill the results.
+- Adapters never retry. Retries, backoff and fallback will live in one separate place so they can be tested on their own.
+- The config stores only the name of the environment variable that holds a key. Prices are real list prices even for free models, so cost numbers mean something.
+- Errors from the HTTP library are turned into our own error types in one function (connect problems, timeouts, rate limits, server errors, bad replies).
+
 
 ## Plan
 
@@ -67,10 +73,14 @@ Deadline: Friday 11 December 2026 (time as in HR's email; a WhatsApp message sai
 
 Record every wrong or invented answer here with how it was caught and what changed. The write-up needs one real example.
 
-- (none yet)
+- A test that connects to a dead port failed on my Windows machine. Windows hangs until the connect times out instead of refusing at once, so the code raised a timeout error instead of a connection error. Caught by pytest. Fixed by treating a connect timeout as a connection error, with a new test for it.
+- The first mock LLM server only queued 5 connections, so the 25-parallel-calls test failed. Fixed in `tests/mock_llm.py`. Same server will be used for the load test later.
+- Generated files came with many comments. Removed them all and added a no-comments rule for later work.
 
 ## Next
 
-1. Thread A: BM25 retrieval with registry-aware ranking, config loader, two provider adapters, reusable mock LLM server, `.env.example`, tests.
-2. Thread B: draft step, verify step, `POST /v1/plan` with JSON errors.
-3. Get a Groq key and put it in a local `.env` (never commit it). Pull one small Ollama model. Check that Docker Desktop is running.
+1. Thread B: draft step, verify step, `POST /v1/plan` with JSON errors (thin end-to-end version).
+2. Set `GROQ_API_KEY` in `.env` and in PowerShell, pull one small Ollama model, check that Docker Desktop runs.
+3. Check the model names and prices in `config/models.example.yaml` against the Groq and Anthropic pricing pages.
+4. Confirm the exact deadline time in HR's email, and ask HR whether it is 11 or 13 December.
+5. Thread C and D on Wednesday: remaining eval scenarios with metrics, and the client library.
