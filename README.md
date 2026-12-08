@@ -203,3 +203,36 @@ python scripts\run_eval.py --limit 3
 ### Run time on the Groq free tier
 
 Groq counts prompt plus reserved output tokens, 8,000 per minute per model. The eval runner keeps a separate token budget per model. With the example `steps` (20b for analyse and check, 120b for draft) a scenario takes about a minute, so `--limit 3` takes about 2 to 3 minutes and all 20 take about 20 minutes. With all steps on one model it is about twice as slow.
+## Run with Docker
+
+You need Docker Desktop running. Put your Groq key in a `.env` file in the repo root:
+
+```
+GROQ_API_KEY=your-key-here
+```
+
+Then start the API:
+
+```
+docker compose up --build
+```
+
+The image installs the requirements and runs `scripts/ingest.py` while it builds, so the processed documents are inside the image. The `.env` file is never copied into the image. Compose reads it and passes the key in as an environment variable when the container starts.
+
+The API is on http://localhost:8000. Try it from another PowerShell window:
+
+```
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/v1/plan -ContentType "application/json" -Body '{"scenario": "A stockbroker wants to let its retail clients run their own Python strategies through its trading API. What must it do?"}'
+```
+
+By default it uses `config/models.example.yaml` and the model `groq-gpt-oss-120b`. To use your own file, put it at `config/models.yaml` and add `PLAN_MODELS_FILE=config/models.yaml` (and `PLAN_MODEL=<id>` if you want another model) to `.env`. The `config` folder is mounted into the container, so a restart is enough, no rebuild. For Ollama inside Docker, use `http://host.docker.internal:11434/v1` as the base_url, because `localhost` inside the container is the container itself.
+
+### Without any key (mock profile)
+
+```
+docker compose --profile mock up --build
+```
+
+This also starts a second API on http://localhost:8001 that talks to a fake LLM server (`tests/mock_llm.py`) instead of Groq. It costs nothing and is handy for checking the setup and for load tests. The fake server shares the network of `api-mock`, so the API reaches it at `127.0.0.1:8099` (see `config/models.mock.yaml`).
+
+Stop everything with `docker compose down`. See logs with `docker compose logs -f api`.
