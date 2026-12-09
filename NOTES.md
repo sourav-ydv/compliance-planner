@@ -42,6 +42,11 @@ Done:
 - Load test on mock servers (scripts/load_test.py): 25/25 answered within limits, ledger equals the sum of request costs, tight budget never passed (7 answered, 18 clean 402s), fallback answered 25/25 when the draft model only failed.
 - Eval latency now leaves out the pacing wait.
 - 484 tests pass.
+- Eval runs now save every answer to reports/answers_<model>_<steps>.json, plus a one-line summary CSV.
+- scripts/compare_scoring.py rescores saved answers with the keyword check and a judge model (one yes/no question per key point), and prints the disagreements and accuracy under keyword, judge and either.
+- Eval has --points keyword|judge|either and --points-judge. Judge calls are paced, retried and capped by --max-judge-usd. Their cost is reported apart from the answer cost.
+- quality = accuracy x (1 - hallucination rate), printed by the eval and written to the CSVs. This is what optimize maximises.
+- 511 tests pass.
 
 
 ## Document findings
@@ -81,6 +86,9 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Retries: 3 attempts, delay doubles from 1 s with jitter, or Retry-After plus up to 1 s, at most 30 s. Only 429, 5xx, timeouts and connection errors are retried. After that the step uses the model's `fallback`.
 - The ledger reserves the worst case (prompt estimate plus max output tokens, times 1.25) before each call and books the real cost after. If only calls in flight block it, the caller waits; it is refused only when spent plus its worst case is over the total. Safe, but it can leave some budget unused.
 - The eval runner keeps its own pacer and does not use the API limiter, so eval results are not changed by thread E.
+- Point scoring has three modes. keyword stays the default (free, repeatable). either asks the judge only on keyword misses. judge asks on every point. Use either inside optimize (cheaper, and keyword false positives hit every model the same way), and judge for the numbers in the write-up.
+- The judge is a different, cheaper model (gpt-oss-20b) than the draft model, so it does not grade its own answer and uses its own token-per-minute bucket.
+- quality = accuracy x (1 - hallucination rate): one number for optimize that punishes invented quotes.
 
 
 ## Results so far
@@ -128,11 +136,12 @@ Record every wrong or invented answer here with how it was caught and what chang
 - First version of the budget ledger refused 22 of 25 requests under a budget that should fit about 10, because 25 calls in flight each held their worst-case reservation. Caught by the load test (run 2). Fixed: wait for calls in flight to finish and refuse only if spent plus the worst case is over.
 - Ledger total and the sum of per-request costs differed by $0.000009 over 25 requests, because the API rounded each cost to 6 decimals. Caught by the load test. Fixed by rounding to 8 decimals.
 - After adding retries, the API test for a model 429 returned 502: the retry worked and then got the mock's plain-text reply. Caught by pytest. Tests that check the first error now build the app without retries.
+- Keyword scoring is off in both directions. It is too strict for paraphrases (the documents write "Annexure-IX", the keyword is "annexure 9"; "1 Apr 2026" misses "april") and too loose for common words ("empanel" and "regist" match almost any answer; on the mock, "Offer an empanelled algo provider" counted as covering the empanelment point, and the judge said no). Caught by reading the 20 key points against the documents and by compare_scoring. Real run: keyword_miss_judge_hit=0, keyword_hit_judge_miss=2, both_miss=12, accuracy keyword 0.44 vs judge 0.37 (3 scenarios, draft only). The low accuracy is real omission, not a scoring artifact.
 
 
 ## Next
 
-1. Scoring check before optimize (must finish by Thursday): run the judge on the same 3 scenarios and compare with the keyword check, propose fairer scoring, define quality as accuracy x (1 - hallucination rate) and write it in the README.
+1. Run compare_scoring on the 3 saved answers, write the numbers into the failure log, and decide which keywords to fix. Then thread F: optimize with --points either and quality as the target.
 2. Thread F: `optimize` with a budgeted search, writing `config/selected.yaml` and `reports/optimize.csv`, using the quality score from step 1 and the budget ledger for its spend cap.
 3. Quality pass on all 20 scenarios, plus held-out scenarios. Fix the "run on the broker's servers" rule being applied to the wrong actor.
 4. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
