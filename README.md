@@ -236,3 +236,22 @@ docker compose --profile mock up --build
 This also starts a second API on http://localhost:8001 that talks to a fake LLM server (`tests/mock_llm.py`) instead of Groq. It costs nothing and is handy for checking the setup and for load tests. The fake server shares the network of `api-mock`, so the API reaches it at `127.0.0.1:8099` (see `config/models.mock.yaml`).
 
 Stop everything with `docker compose down`. See logs with `docker compose logs -f api`.
+
+## Rate limits, retries, fallback and cost caps
+
+Every model has its own limiter. It counts requests and tokens in the last 60 seconds and waits before a call that would go over `requests_per_minute` or `tokens_per_minute` from the config. A call counts its prompt plus `max_output_tokens`, the same way Groq checks it.
+
+A failed call (429, 5xx, timeout, connection error) is tried 3 times with exponential backoff and jitter. If the provider says how long to wait (Retry-After or Groq's "try again in 7.6s"), that wait is used. If a model still fails, the pipeline uses the `fallback` model set for it in the config.
+
+Cost caps come from environment variables:
+
+- `TOTAL_BUDGET_USD`: total spend for the running server. Each call reserves its worst-case cost first, so spend never goes over, even with many requests at once. When it is used up the API returns 402 `budget_exceeded`.
+- `PER_REQUEST_CAP_USD`: the most one request may cost. A request can ask for less with `max_cost_usd`.
+
+`GET /v1/usage` shows the spend so far and the highest requests and tokens per minute seen for each model. Error replies include `cost_usd` when the request already spent something.
+
+Load test (mock models, no key needed, about 3 minutes):
+
+    python scripts/load_test.py
+
+It sends 25 parallel requests three times: normal limits, a tight total budget, and a draft model that only returns 429s, timeouts and 500s. My run: 25 of 25 answered within limits, the ledger matched the sum of request costs exactly, the tight budget was never passed (7 answered, 18 got a clean 402), and the fallback model answered all 25 in the third run.
