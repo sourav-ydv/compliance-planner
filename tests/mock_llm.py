@@ -10,8 +10,11 @@ def count_tokens(text):
 
 
 class MockLLM:
-    def __init__(self, reply="OK from mock", delay_s=0.0, faults=None, required_key=None, finish_reason="stop"):
+    def __init__(self, reply="OK from mock", delay_s=0.0, faults=None, required_key=None, finish_reason="stop",
+                 fault_cycle=None):
         self.reply = reply
+        self.fault_cycle = list(fault_cycle or [])
+        self.cycle_count = 0
         self.finish_reason = finish_reason
         self.delay_s = delay_s
         self.faults = list(faults or [])
@@ -23,7 +26,12 @@ class MockLLM:
 
     def pick_fault(self):
         with self.lock:
-            return self.faults.pop(0) if self.faults else None
+            if self.faults:
+                return self.faults.pop(0)
+            if self.fault_cycle:
+                self.cycle_count += 1
+                return self.fault_cycle[(self.cycle_count - 1) % len(self.fault_cycle)]
+            return None
 
     def reply_text(self, request):
         return self.reply(request) if callable(self.reply) else self.reply

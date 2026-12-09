@@ -4,10 +4,13 @@ import time
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.budget import BudgetExceeded
 from app.config import STEP_NAMES, ConfigError
 from app.corpus import Corpus
+from app.guard import Guard
 from app.llm import LLMError, build_adapter, estimate_tokens
 from app.retrieve import Retriever
+from app.retry import with_retries
 from app.verify import check_quote
 
 DEFAULT_TOP_K = 8
@@ -51,10 +54,6 @@ class BadModelOutput(Exception):
     pass
 
 
-class BudgetExceeded(Exception):
-    pass
-
-
 class Resources:
     def __init__(self, retriever, corpus):
         self.retriever = retriever
@@ -83,10 +82,11 @@ class PlanResult:
 
 
 class Chain:
-    def __init__(self, models, max_cost_usd=None, pacer=None):
+    def __init__(self, models, max_cost_usd=None, pacer=None, guard=None):
         self.models = models
         self.max_cost_usd = max_cost_usd
         self.pacer = pacer
+        self.guard = guard or Guard()
         self.steps = []
 
     def spent(self):
@@ -97,7 +97,7 @@ class Chain:
             if s["step"] == step:
                 return s
         s = {"step": step, "model": self.models[step].id, "status": "ok", "input_tokens": 0, "output_tokens": 0,
-             "cost_usd": 0.0, "latency_ms": 0}
+             "cost_usd": 0.0, "latency_ms": 0, "retries": 0}
         self.steps.append(s)
         return s
 
@@ -116,11 +116,44 @@ class Chain:
 
     def call(self, step, system, user, max_tokens=None):
         cfg = self.models[step]
+        tried, failures = [], []
+        while True:
+            tried.append(cfg.id)
+            try:
+                result = self.call_model(step, cfg, system, user, max_tokens)
+            except LLMError as e:
+                failures.append(f"{cfg.id}: {type(e).__name__}: {e}")
+                cfg = self.guard.fallback_for(cfg)
+                if cfg is None or cfg.id in tried:
+                    raise
+                continue
+            self.add_usage(step, result, failures)
+            return result
+
+    def call_model(self, step, cfg, system, user, max_tokens):
         max_tokens = min(max_tokens or cfg.limits.max_output_tokens, cfg.limits.max_output_tokens)
         self.check_budget(step, cfg, system, user, max_tokens)
+        ledger = self.guard.ledger
+        reserved = ledger.reserve(cfg.cost(estimate_tokens(system + user), max_tokens)) if ledger else 0.0
+        try:
+            result = with_retries(lambda: self.attempt(cfg, system, user, max_tokens), self.guard.attempts,
+                                  self.guard.sleep, on_retry=lambda *_: self.count_retry(step))
+        except BaseException:
+            if ledger:
+                ledger.release(reserved)
+            raise
+        if ledger:
+            ledger.settle(reserved, result.cost_usd)
+        return result
+
+    def attempt(self, cfg, system, user, max_tokens):
         reserve = estimate_tokens(system + user) + max_tokens
+        limiter = self.guard.limiter(cfg)
         if self.pacer:
             self.pacer.wait_for(cfg, reserve)
+        if limiter:
+            limiter.acquire(reserve)
+            limiter.enter()
         adapter = build_adapter(cfg)
         try:
             result = adapter.complete(system, user, max_tokens)
@@ -130,14 +163,25 @@ class Chain:
             raise
         finally:
             adapter.close()
+            if limiter:
+                limiter.leave()
         if self.pacer:
             self.pacer.record(cfg, max(reserve, result.input_tokens + result.output_tokens))
+        return result
+
+    def count_retry(self, step):
+        self.entry(step)["retries"] += 1
+
+    def add_usage(self, step, result, failures):
         s = self.entry(step)
         s["input_tokens"] += result.input_tokens
         s["output_tokens"] += result.output_tokens
         s["cost_usd"] += result.cost_usd
         s["latency_ms"] += int(result.latency_s * 1000)
-        return result
+        if failures:
+            s["model"] = result.model_id
+            s["fallback_from"] = self.models[step].id
+            s["note"] = " | ".join(failures)[:300]
 
 
 def all_steps(cfg):
@@ -332,21 +376,29 @@ def pick_top_k(top_k=None):
     return value
 
 
-def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=None, steps=None, pacer=None):
+def draft_lists(chain, prompt):
+    try:
+        data = ask_draft(chain, prompt)
+        return clean_list(data, "plan"), clean_list(data, "not_allowed"), clean_list(data, "open_questions")
+    except (BudgetExceeded, LLMError, BadModelOutput) as e:
+        e.cost_usd = chain.spent()
+        raise
+
+
+def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=None, steps=None, pacer=None,
+             guard=None):
     started = time.perf_counter()
     today = today or date.today().isoformat()
     models = models if isinstance(models, dict) else all_steps(models)
     steps = pick_steps(steps)
     k = pick_top_k(top_k)
-    chain = Chain(models, max_cost_usd, pacer)
+    chain = Chain(models, max_cost_usd, pacer, guard)
     topics, queries = analyse(chain, scenario, today) if "analyse" in steps else ([], [])
     hits = resources.retriever.search_many([scenario] + queries, k=k)
-    data = ask_draft(chain, build_prompt(scenario, hits, resources.files, today, topics))
+    plan, not_allowed, questions = draft_lists(chain, build_prompt(scenario, hits, resources.files, today, topics))
     counts = {"verified": 0, "fixed": 0, "rejected": 0, "removed": 0}
-    corpus, files = resources.corpus, resources.files
-    plan = verify_items(corpus, files, clean_list(data, "plan"), counts)
-    not_allowed = verify_items(corpus, files, clean_list(data, "not_allowed"), counts)
-    questions = clean_list(data, "open_questions")
+    plan = verify_items(resources.corpus, resources.files, plan, counts)
+    not_allowed = verify_items(resources.corpus, resources.files, not_allowed, counts)
     if "check" in steps:
         counts["removed"] = check_support(chain, plan + not_allowed, today)
     return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),

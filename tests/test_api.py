@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.api import DEFAULT_MODEL, create_app, pick_model
 from app.config import ConfigError
+from app.guard import Guard
 from app.pipeline import Resources
 from tests.plan_replies import (GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, analysis_reply, chain_replies, reply_with,
                                 verdicts_reply)
@@ -15,7 +16,7 @@ def resources():
 
 @pytest.fixture
 def client(make_cfg, resources):
-    return TestClient(create_app(make_cfg(), resources), raise_server_exceptions=False)
+    return TestClient(create_app(make_cfg(), resources, Guard()), raise_server_exceptions=False)
 
 
 @pytest.fixture
@@ -86,7 +87,8 @@ def test_model_rate_limited_is_429(draft_client, mock_llm):
 def test_model_timeout_is_504(make_cfg, mock_llm, resources, monkeypatch):
     from app.config import Limits
     monkeypatch.setenv("PLAN_STEPS", "draft")
-    client = TestClient(create_app(make_cfg(limits=Limits(timeout_s=0.3)), resources), raise_server_exceptions=False)
+    client = TestClient(create_app(make_cfg(limits=Limits(timeout_s=0.3)), resources, Guard()),
+                        raise_server_exceptions=False)
     mock_llm.faults = [{"sleep": 1.5}]
     resp = post(client)
     assert resp.status_code == 504
@@ -118,7 +120,7 @@ def test_unexpected_failure_is_500(make_cfg, resources, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("boom")
     monkeypatch.setattr("app.api.run_plan", boom)
-    client = TestClient(create_app(make_cfg(), resources), raise_server_exceptions=False)
+    client = TestClient(create_app(make_cfg(), resources, Guard()), raise_server_exceptions=False)
     resp = post(client)
     assert resp.status_code == 500
     assert resp.json()["error"]["type"] == "internal_error"

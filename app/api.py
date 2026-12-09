@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from app.config import ROOT, STEP_NAMES, ConfigError, load_env_file, load_models, load_steps
 from app.llm import LLMAuthError, LLMError, LLMRateLimited, LLMTimeout
+from app.budget import request_cap
+from app.guard import Guard
 from app.pipeline import BadModelOutput, BudgetExceeded, Resources, all_steps, run_plan
 
 DEFAULT_MODEL = "groq-gpt-oss-120b"
@@ -18,8 +20,15 @@ class PlanRequest(BaseModel):
     max_cost_usd: float | None = Field(default=None, gt=0)
 
 
-def error_response(status, kind, message):
-    return JSONResponse(status_code=status, content={"error": {"type": kind, "message": message}})
+def error_response(status, kind, message, cost_usd=None):
+    error = {"type": kind, "message": message}
+    if cost_usd:
+        error["cost_usd"] = round(cost_usd, 8)
+    return JSONResponse(status_code=status, content={"error": error})
+
+
+def spent(exc):
+    return getattr(exc, "cost_usd", None)
 
 
 def models_path(path=None):
@@ -53,24 +62,33 @@ def pick_models(model_id=None, path=None, selected=None):
 
 def build_usage(result):
     return {
-        "cost_usd": round(result.cost_usd, 6),
+        "cost_usd": round(result.cost_usd, 8),
         "input_tokens": result.input_tokens,
         "output_tokens": result.output_tokens,
         "latency_ms": result.latency_ms,
-        "models": [dict(s, cost_usd=round(s["cost_usd"], 6)) for s in result.steps],
+        "models": [dict(s, cost_usd=round(s["cost_usd"], 8)) for s in result.steps],
     }
 
 
-def create_app(cfg=None, resources=None):
+def model_catalog(models, from_file):
+    steps = models if isinstance(models, dict) else all_steps(models)
+    catalog = load_models(models_path()) if from_file else {}
+    catalog.update({c.id: c for c in steps.values()})
+    return catalog
+
+
+def create_app(cfg=None, resources=None, guard=None):
     app = FastAPI(title="Compliance Planner")
-    state = {"models": cfg, "resources": resources}
+    state = {"models": cfg, "resources": resources, "guard": guard}
 
     def load_state():
         if state["models"] is None:
             state["models"] = pick_models()
+        if state["guard"] is None:
+            state["guard"] = Guard.from_env(model_catalog(state["models"], cfg is None))
         if state["resources"] is None:
             state["resources"] = Resources.load()
-        return state["models"], state["resources"]
+        return state["models"], state["resources"], state["guard"]
 
     @app.exception_handler(RequestValidationError)
     async def bad_input(request: Request, exc: RequestValidationError):
@@ -80,30 +98,30 @@ def create_app(cfg=None, resources=None):
 
     @app.exception_handler(BudgetExceeded)
     async def over_budget(request: Request, exc: BudgetExceeded):
-        return error_response(402, "budget_exceeded", str(exc))
+        return error_response(402, "budget_exceeded", str(exc), spent(exc))
 
     @app.exception_handler(LLMRateLimited)
     async def rate_limited(request: Request, exc: LLMRateLimited):
-        response = error_response(429, "rate_limited", str(exc))
+        response = error_response(429, "rate_limited", str(exc), spent(exc))
         if exc.retry_after:
             response.headers["retry-after"] = str(exc.retry_after)
         return response
 
     @app.exception_handler(LLMTimeout)
     async def timed_out(request: Request, exc: LLMTimeout):
-        return error_response(504, "timeout", str(exc))
+        return error_response(504, "timeout", str(exc), spent(exc))
 
     @app.exception_handler(LLMAuthError)
     async def bad_key(request: Request, exc: LLMAuthError):
-        return error_response(502, "model_auth_error", str(exc))
+        return error_response(502, "model_auth_error", str(exc), spent(exc))
 
     @app.exception_handler(LLMError)
     async def model_failed(request: Request, exc: LLMError):
-        return error_response(502, "model_error", str(exc))
+        return error_response(502, "model_error", str(exc), spent(exc))
 
     @app.exception_handler(BadModelOutput)
     async def bad_output(request: Request, exc: BadModelOutput):
-        return error_response(502, "bad_model_output", str(exc))
+        return error_response(502, "bad_model_output", str(exc), spent(exc))
 
     @app.exception_handler(ConfigError)
     async def bad_config(request: Request, exc: ConfigError):
@@ -115,8 +133,8 @@ def create_app(cfg=None, resources=None):
 
     @app.post("/v1/plan")
     def plan(body: PlanRequest):
-        models, res = load_state()
-        result = run_plan(body.scenario, models, res, max_cost_usd=body.max_cost_usd)
+        models, res, guard = load_state()
+        result = run_plan(body.scenario, models, res, max_cost_usd=request_cap(body.max_cost_usd), guard=guard)
         return {
             "plan": result.plan,
             "not_allowed": result.not_allowed,
@@ -124,6 +142,10 @@ def create_app(cfg=None, resources=None):
             "usage": build_usage(result),
             "citation_counts": result.citation_counts,
         }
+
+    @app.get("/v1/usage")
+    def usage():
+        return load_state()[2].stats()
 
     return app
 
