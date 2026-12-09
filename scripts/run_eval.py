@@ -10,7 +10,7 @@ from app.config import ConfigError
 from app.budget import BudgetLedger
 from app.evaluate import (POINT_MODES, Judge, ModelPacers, format_summary, load_scenarios, run_eval, select_scenarios,
                           summarize, write_answers, write_csv, write_summary_csv)
-from app.pipeline import Resources, pick_steps, pick_top_k
+from app.pipeline import Resources, pick_steps, pick_today, pick_top_k
 from app.retry import MAX_ATTEMPTS
 
 
@@ -78,6 +78,7 @@ def main(argv=None, resources=None):
         steps = pick_steps(args.steps)
         scenarios = select_scenarios(load_scenarios(args.scenarios), pick_ids(args.ids), args.limit)
         top_k = pick_top_k(args.top_k)
+        today = pick_today(args.today)
         pacer = ModelPacers(args.tokens_per_minute)
         ledger = BudgetLedger(args.max_judge_usd) if args.max_judge_usd else None
         judge = make_judge(args.judge, args, pacer, ledger)
@@ -87,8 +88,8 @@ def main(argv=None, resources=None):
         return 1
     tpm = "from config" if args.tokens_per_minute is None else (args.tokens_per_minute or "off")
     print(f"steps: {describe_models(models, steps)} scenarios={len(scenarios)} top_k={top_k} "
-          f"tokens_per_minute={tpm} judge={args.judge or 'off'} points={args.points}")
-    rows = run_eval(scenarios, models, resources or Resources.load(), pacer=pacer, today=args.today, top_k=top_k,
+          f"tokens_per_minute={tpm} judge={args.judge or 'off'} points={args.points} today={today}")
+    rows = run_eval(scenarios, models, resources or Resources.load(), pacer=pacer, today=today, top_k=top_k,
                     delay_s=args.delay_s, judge=judge, progress=print_row, steps=steps, points=args.points,
                     point_judge=point_judge)
     path = write_csv(rows, args.out or ROOT / "reports" / report_name(models, steps))

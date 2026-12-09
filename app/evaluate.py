@@ -5,12 +5,11 @@ import re
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
-from datetime import date
 from pathlib import Path
 
 from app.budget import BudgetExceeded
 from app.llm import LLMError, build_adapter, estimate_tokens
-from app.pipeline import all_steps, claim_text, pick_steps, pick_top_k, run_plan
+from app.pipeline import all_steps, claim_text, pick_steps, pick_today, pick_top_k, run_plan
 from app.retry import with_retries
 
 SUPPORT_THRESHOLD = 0.2
@@ -319,7 +318,8 @@ class ModelPacers:
 
 def answer_record(result):
     return {"plan": result.plan, "not_allowed": result.not_allowed, "open_questions": result.open_questions,
-            "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd}
+            "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd,
+            "topics": result.topics, "queries": result.queries, "sources": result.sources}
 
 
 def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points="keyword",
@@ -345,7 +345,7 @@ def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, d
     weights = word_weights(resources.corpus)
     top_k = pick_top_k(top_k)
     steps = pick_steps(steps)
-    today = today or date.today().isoformat()
+    today = pick_today(today)
     rows = []
     for n, scenario in enumerate(scenarios):
         if n and delay_s:

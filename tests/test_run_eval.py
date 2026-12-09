@@ -143,3 +143,14 @@ def test_points_either_uses_the_judge_model(tmp_path, mock_llm, resources, capsy
     row = read_rows(out)[0]
     assert code == 0 and "points=either" in capsys.readouterr().out
     assert float(row["accuracy"]) == 1.0 and float(row["judge_cost_usd"]) > 0
+
+
+def test_bad_today_is_reported(tmp_path, mock_llm, resources, capsys):
+    code, _ = run(tmp_path, mock_llm, resources, "--today", "tomorrow")
+    assert code == 1 and "AS_OF_DATE" in capsys.readouterr().err
+
+
+def test_today_is_printed(tmp_path, mock_llm, resources, capsys):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    run(tmp_path, mock_llm, resources, "--limit", "1", "--steps", "draft")
+    assert "today=2026-12-08" in capsys.readouterr().out

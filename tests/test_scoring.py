@@ -162,3 +162,11 @@ def test_answers_file_round_trip(mock_llm, make_cfg, resources, tmp_path):
     assert list(answers) == ["s1"]
     assert answers["s1"].plan[0]["step"] == "Collect a static IP from each client"
     assert answers["s1"].citation_counts["verified"] == 1
+
+
+def test_answers_file_keeps_queries_and_sources(mock_llm, make_cfg, resources, tmp_path):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    rows = run_eval([scenario()], make_cfg(), resources, today="2026-12-09", top_k=3, steps="draft")
+    saved = json.loads(write_answers(rows, tmp_path / "answers.json").read_text(encoding="utf-8"))
+    answer = saved[0]["answer"]
+    assert answer["queries"] == [] and answer["topics"] == [] and len(answer["sources"]) == 3
