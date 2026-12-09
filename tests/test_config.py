@@ -118,3 +118,12 @@ def test_reasoning_effort_and_tokens_per_minute_load(tmp_path):
 def test_bad_reasoning_settings_give_clear_error(tmp_path, bad, msg):
     with pytest.raises(ConfigError, match=msg):
         load_models(write(tmp_path, [bad]))
+
+
+def test_fallback_must_be_a_known_other_model(tmp_path):
+    models = load_models(write(tmp_path, [with_(id="a", fallback="b"), with_(id="b")]))
+    assert models["a"].fallback == "b" and models["b"].fallback is None
+    with pytest.raises(ConfigError, match="not in the models list"):
+        load_models(write(tmp_path, [with_(id="a", fallback="zzz")]))
+    with pytest.raises(ConfigError, match="same model"):
+        load_models(write(tmp_path, [with_(id="a", fallback="a")]))

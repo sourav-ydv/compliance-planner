@@ -35,6 +35,7 @@ class ModelConfig:
     price_output: float
     limits: Limits
     reasoning_effort: str | None = None
+    fallback: str | None = None
 
     def api_key(self):
         if not self.api_key_env:
@@ -119,6 +120,7 @@ def parse_model(raw, index):
         price_output=float(check_number(price["output"], f"model '{model_id}' price output")),
         limits=parse_limits(raw.get("limits"), model_id),
         reasoning_effort=parse_reasoning_effort(raw, model_id),
+        fallback=raw.get("fallback") or None,
     )
 
 
@@ -142,7 +144,18 @@ def load_models(path):
         if model.id in models:
             raise ConfigError(f"duplicate model id '{model.id}'")
         models[model.id] = model
+    for model in models.values():
+        check_fallback(model, models)
     return models
+
+
+def check_fallback(model, models):
+    if model.fallback is None:
+        return
+    if model.fallback not in models:
+        raise ConfigError(f"model '{model.id}': fallback '{model.fallback}' is not in the models list")
+    if model.fallback == model.id:
+        raise ConfigError(f"model '{model.id}': fallback cannot be the same model")
 
 
 def parse_steps(raw, models, where):
