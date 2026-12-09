@@ -13,30 +13,39 @@ from app.retrieve import Retriever
 from app.retry import with_retries
 from app.verify import check_quote
 
-DEFAULT_TOP_K = 8
+DEFAULT_TOP_K = 12
 ANALYSE_MAX_TOKENS = 1024
 CHECK_MAX_TOKENS = 2048
 MAX_TOPICS = 8
-MAX_QUERIES = 5
+MAX_QUERIES = 8
 MAX_TEXT = 200
 
 ANALYSE_PROMPT = """You prepare the research for a question about algorithmic trading rules in India (SEBI and NSE circulars).
 Read the scenario and list what a compliant plan for it must cover: who must register or be empanelled, what the broker
-must set up and keep checking, what the client may and may not do, limits and thresholds, deadlines, and records.
-Write up to 8 short topics and up to 5 search queries. A query is a few keywords in the words a circular would use.
-Together the queries must cover all the topics. Do not answer the scenario.
+must set up and keep checking, what the client may and may not do, limits and thresholds, deadlines, penalties and records.
+Write up to 8 short topics and up to 8 search queries, one query per topic. A query is 4 to 8 keywords in the words a
+circular would use, for example "algo provider empanelment with exchange" rather than "how does a company get approved".
+Do not answer the scenario.
 Reply with one JSON object and nothing else, in this shape:
 {"topics": ["..."], "queries": ["..."]}"""
 
 SYSTEM_PROMPT = """You are a compliance assistant for algorithmic trading rules in India.
 Answer only from the document excerpts you are given. Do not use outside knowledge.
+Use today's date to decide which rules and deadlines apply now.
 Each excerpt has a document name, a page number and a status.
-If a document is marked SUPERSEDED or AMENDED, prefer the document that replaces or amends it.
-If two documents disagree, the newer one in force wins. If the excerpts do not settle a point, put it in open_questions.
-If you are given topics to cover, cover each one in plan, not_allowed or open_questions. If the excerpts say nothing
-about a topic, put it in open_questions instead of guessing.
+If a document is marked SUPERSEDED or AMENDED, use the document that replaces or amends it.
+If two documents disagree, the newer one in force wins. Say in that item's why which document you followed.
+Read every excerpt. Turn every obligation, condition, limit, deadline, penalty and record-keeping duty that applies to
+the scenario into its own plan item: one rule per item, never several rules merged into one. Keep numbers, dates,
+thresholds and amounts exactly as the document writes them.
+Start each plan step with who must act, such as "Broker:", "Client:", "Algo provider:" or "Research analyst:",
+and keep the items of the same actor next to each other.
+Put what the scenario wants but the documents forbid in not_allowed, with the nearest compliant alternative.
+If the excerpts do not settle a point, put it in open_questions instead of guessing.
+If you are given topics to cover, cover each one in plan, not_allowed or open_questions.
 Every item in plan and not_allowed needs citations. A citation has the document name exactly as given, the page number,
 and a quote copied word for word from that page, under 25 words. Never write a quote you cannot see in the excerpts.
+Keep each step and each why to one short sentence so that every item fits.
 Reply with one JSON object and nothing else, in this shape:
 {"plan": [{"step": "", "why": "", "citations": [{"document": "", "page": 1, "quote": ""}]}],
  "not_allowed": [{"what": "", "alternative": "", "citations": [{"document": "", "page": 1, "quote": ""}]}],
@@ -79,6 +88,7 @@ class PlanResult:
     steps: list = field(default_factory=list)
     topics: list = field(default_factory=list)
     queries: list = field(default_factory=list)
+    sources: list = field(default_factory=list)
 
 
 class Chain:
@@ -365,6 +375,14 @@ def check_support(chain, items, today):
         return 0
 
 
+def pick_today(today=None):
+    value = today or os.environ.get("AS_OF_DATE") or date.today().isoformat()
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise ConfigError(f"AS_OF_DATE must look like 2026-12-09, got {value!r}") from None
+
+
 def pick_top_k(top_k=None):
     value = top_k or os.environ.get("PLAN_TOP_K") or DEFAULT_TOP_K
     try:
@@ -388,7 +406,7 @@ def draft_lists(chain, prompt):
 def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=None, steps=None, pacer=None,
              guard=None):
     started = time.perf_counter()
-    today = today or date.today().isoformat()
+    today = pick_today(today)
     models = models if isinstance(models, dict) else all_steps(models)
     steps = pick_steps(steps)
     k = pick_top_k(top_k)
@@ -404,4 +422,4 @@ def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=N
     return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),
                       sum(s["output_tokens"] for s in chain.steps), chain.spent(),
                       int((time.perf_counter() - started) * 1000), models["draft"].id, counts, chain.steps,
-                      topics, queries)
+                      topics, queries, [f"{h.doc_id}:{h.page}" for h in hits])

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app.config import ConfigError
@@ -191,8 +193,9 @@ def test_bad_steps_are_config_errors(value):
 
 
 def test_read_analysis_trims_and_limits():
-    topics, queries = read_analysis('{"topics": [" a ", "", 3], "queries": ["q1", "q2", "q3", "q4", "q5", "q6"]}')
-    assert topics == ["a"] and queries == ["q1", "q2", "q3", "q4", "q5"]
+    queries = [f"q{n}" for n in range(1, 11)]
+    topics, kept = read_analysis(json.dumps({"topics": [" a ", "", 3], "queries": queries}))
+    assert topics == ["a"] and kept == queries[:8]
 
 
 def test_read_verdicts_ignores_broken_entries():

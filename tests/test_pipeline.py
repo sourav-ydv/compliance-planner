@@ -5,7 +5,7 @@ import pytest
 from app.config import ConfigError
 from app.llm import LLMRateLimited, estimate_tokens
 from app.pipeline import (DEFAULT_TOP_K, SYSTEM_PROMPT, BadModelOutput, BudgetExceeded, Resources, build_prompt,
-                          parse_json, pick_top_k, run_plan)
+                          parse_json, pick_today, pick_top_k, run_plan)
 from tests.plan_replies import (DOC_03, GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, STATIC_IP_QUOTE,
                                 citation, reply_with)
 
@@ -145,11 +145,11 @@ def excerpts_sent(mock_llm):
     return mock_llm.requests[0]["body"]["messages"][1]["content"].count(" | page ")
 
 
-def test_default_top_k_is_eight(mock_llm, make_cfg, resources, monkeypatch):
+def test_default_top_k_is_twelve(mock_llm, make_cfg, resources, monkeypatch):
     monkeypatch.delenv("PLAN_TOP_K", raising=False)
     mock_llm.reply = reply_with(GOOD_PLAN)
     run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps="draft")
-    assert excerpts_sent(mock_llm) == 8
+    assert excerpts_sent(mock_llm) == 12
 
 
 def test_top_k_argument_wins(mock_llm, make_cfg, resources, monkeypatch):
@@ -195,8 +195,49 @@ def test_bad_json_error_shows_reply_start_and_finish_reason(mock_llm, make_cfg, 
 
 def test_typical_prompt_fits_groq_free_minute(resources):
     with open("eval/scenarios.jsonl", encoding="utf-8") as f:
-        scenarios = [json.loads(line)["scenario"] for line in f]
+        scenarios = [json.loads(line) for line in f]
     for s in scenarios:
-        hits = resources.retriever.search_many([s], k=DEFAULT_TOP_K)
-        prompt = build_prompt(s, hits, resources.files, "2026-12-08", ["x" * 200] * 8)
+        queries = [s["scenario"]] + [p["point"] for p in s["key_points"]][:8]
+        hits = resources.retriever.search_many(queries, k=DEFAULT_TOP_K)
+        prompt = build_prompt(s["scenario"], hits, resources.files, "2026-12-08", ["x" * 200] * 8)
         assert estimate_tokens(SYSTEM_PROMPT + prompt) + 4096 <= 8000
+
+
+def user_prompt(mock_llm):
+    return mock_llm.requests[0]["body"]["messages"][1]["content"]
+
+
+def test_as_of_date_from_environment_goes_into_prompt(mock_llm, make_cfg, resources, monkeypatch):
+    monkeypatch.setenv("AS_OF_DATE", "2026-06-30")
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    run_plan(SCENARIO, make_cfg(), resources, steps="draft")
+    assert "Today's date: 2026-06-30" in user_prompt(mock_llm)
+
+
+def test_today_argument_wins_over_as_of_date(monkeypatch):
+    monkeypatch.setenv("AS_OF_DATE", "2026-06-30")
+    assert pick_today("2026-12-09") == "2026-12-09"
+
+
+def test_bad_as_of_date_is_config_error(monkeypatch):
+    monkeypatch.setenv("AS_OF_DATE", "9 Dec 2026")
+    with pytest.raises(ConfigError, match="AS_OF_DATE"):
+        pick_today()
+
+
+def test_no_as_of_date_means_today(monkeypatch):
+    monkeypatch.delenv("AS_OF_DATE", raising=False)
+    assert len(pick_today()) == 10
+
+
+def test_result_lists_the_pages_sent_to_the_model(mock_llm, make_cfg, resources):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", top_k=4, steps="draft")
+    assert len(result.sources) == 4
+    assert all(f"{s.split(':')[0]}_" in user_prompt(mock_llm) for s in result.sources)
+
+
+def test_draft_prompt_asks_for_full_coverage_by_actor():
+    assert "one rule per item" in SYSTEM_PROMPT
+    assert "who must act" in SYSTEM_PROMPT
+    assert "Today's date" in build_prompt("s", [], {}, "2026-12-09")
