@@ -41,7 +41,13 @@ Done:
 - quality = accuracy x (1 - hallucination rate), printed by the eval and written to the CSVs. This is what optimize maximises.
 - `scripts/retrieval_recall.py` and `app/recall.py` measure, without any model, whether the pages a key point needs reach the prompt (`eval/point_pages.json` maps each key point to its pages).
 - Chunks are cut from the OCR-repaired text, 800 characters with 150 overlap (2146 chunks). Several searches are merged by taking turns between queries. Prompt has 12 excerpts, analyse may write up to 8 queries, `AS_OF_DATE` sets the date in prompts.
-- 542 tests pass.
+- Draft prompt asks for one rule per plan item, grouped by who must act, exact numbers, and which document won a conflict. Saved answers keep the analyse queries and the pages sent to the model.
+- Analyse step gets a document outline (`data/outline.json` plus the registry, about 690 tokens, every phrase checked against its document by a test) and returns up to 6 topics with 1 or 2 queries each. Analyse runs on gpt-oss-120b in the example config.
+- `PLAN_MODE=topics` (or `--mode topics`): one search and one small draft call per topic, results merged, repeated items dropped. A budget cap mid-way skips the remaining topics and returns what was drafted. `single` is still the default in the code.
+- Eval runner retries connection errors, timeouts, 429 and 5xx (3 attempts). Scoring unchanged.
+- `retrieval_recall.py --queries FILE --mode single|topics` measures recall for hand-written query sets.
+- First real topics-mode run (3 scenarios): judge accuracy 0.50 (120b judge) against 0.37 for draft only, hallucination 0.02. See Results.
+- 572 tests pass.
 
 
 ## Document findings
@@ -56,7 +62,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Shared API key: doc 01 requires a unique vendor-client-specific API key and an empanelled provider. The broker is the principal and the provider is its agent.
 - Date trap: doc 14 is titled "as of 2026-10-10" but a footnote says "w.e.f. 09-11-2026". Pass the current date into the prompt.
 - Doc 03 Part B.3 is partly dropped by the PDF text layer. The repaired text says algos below the threshold need no registration, so this is not a real contradiction.
-- Possible real conflict to check by eye: doc 11 page 42, para 8.3.2.2(3) reads "would require registration" for orders tagged as algos by the client with a generic algo ID, while the repaired doc 03 page 3 says "wouldn't".
+- Open question, not settled: doc 11 page 42 (in force), para 8.3.2.2(3) reads "would require registration" for orders below the threshold tagged as algos by the client with a generic algo ID. Para 8.3.2.2(2) of the same doc and the repaired doc 03 page 3 say "wouldn't". The text layer and the OCR both say "would", so it is not an extraction error. Neither is clearly newer, so the draft prompt puts this in open_questions and names both.
 - Some phrases in the PDFs are images, not text (for example doc 03 page 6, "on brokers' cloud"). OCR output is in `page_fixes.json`; it has some noise on docs 09 and 10.
 - Doc 14 supersedes doc 13 for the research analyst scenario.
 
@@ -81,9 +87,16 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - The ledger reserves the worst case (prompt estimate plus max output tokens, times 1.25) before each call and books the real cost after. If only calls in flight block it, the caller waits; it is refused only when spent plus its worst case is over the total. Safe, but it can leave some budget unused.
 - The eval runner keeps its own pacer and does not use the API limiter.
 - Point scoring has three modes. keyword stays the default (free, repeatable). either asks the judge only on keyword misses. judge asks on every point. Use either inside optimize (cheaper, and keyword false positives hit every model the same way), and judge for the numbers in the write-up.
-- The judge is a different, cheaper model (gpt-oss-20b) than the draft model, so it does not grade its own answer and uses its own token-per-minute bucket.
+- The judge was first a different, cheaper model (gpt-oss-20b), so it would not grade its own answer and would use its own token-per-minute bucket. It turned out too harsh (see below), so real numbers now use the 120b judge. It shares the draft model's token limits, so run the judge after the eval, not at the same time.
 - quality = accuracy x (1 - hallucination rate): one number for optimize that punishes invented quotes.
-- Retrieval chunks come from the OCR-repaired text and are small (800 characters), and several searches are merged by taking turns instead of RRF, because RRF pushed general pages above the specific ones.
+- Retrieval chunks come from the OCR-repaired text and are small (800 characters), and several searches are merged by taking turns instead of RRF, because RRF pushed general pages above the specific ones. With ideal queries RRF reached recall 0.51, taking turns 0.71. The OCR repair is skipped when it is much longer than the original (doc 09's repair is doubled-word noise).
+- The prompt uses 12 excerpts by default (argument, then `PLAN_TOP_K`, then 12). Worst case about 3,200 prompt tokens plus 4,096 output tokens, under Groq's 8,000 per minute.
+- Recall is measured with the exact expected sentence, which may also appear in another document (doc 11 repeats docs 03 and 05). A page that says the same rule in other words counts as a miss, so recall is a lower bound.
+- The outline is hand-picked phrases from headings and distinctive terms, not generated, because automatic phrase extraction from these PDFs was mostly noise ("limited page", "nse invg"). A test proves each phrase is in its document.
+- Topics mode: 5 excerpts per topic, an excerpt is never given to two topics, at most 6 topics, 2,048 output tokens per topic call. Per call about 1,800 prompt tokens plus 2,048 reserved output, so two calls a minute fit in 8,000 TPM.
+- Topics mode becomes the default (decided 9 Dec after the 3-scenario run: judge 0.50 vs 0.37, hallucination 0.02). It costs about 4 times as much ($0.008 per answer) and is slow on the free tier, but the gain is clear. Not yet changed in the code.
+- When two documents or paragraphs disagree and neither is clearly newer, the draft prompt says to put the point in open_questions and name both.
+- Real numbers use the 120b judge. The 20b judge was too harsh on the same answers (0.35 vs 0.50).
 
 
 ## Results so far
@@ -108,6 +121,37 @@ After the retrieval and prompt changes (12 excerpts, repaired chunks, turn-takin
 
 The analyse step on the 20b model wrote generic queries ("penalties for non-compliance SEBI NSE") that do not use the documents' words, so it made things worse.
 
+Retrieval recall without a model (share of key points whose pages are all in the prompt):
+
+| Retrieval setup | Recall, 20 scenarios | Recall, ex1 to ex3 |
+|---|---|---|
+| Old: scenario only, 8 excerpts of 1400 chars | 0.44 | 0.10 |
+| New: scenario only, 12 excerpts of 800 chars | 0.50 | 0.15 |
+| Old: scenario + 5 ideal queries | 0.51 | 0.10 |
+| New: scenario + 8 ideal queries | 0.71 | 0.40 |
+
+Offline recall on ex1 to ex3 with query files (20 key points, top_k 12):
+
+| Queries | Mode | recall_full | recall_some |
+|---|---|---|---|
+| Scenario only | single | 0.15 | 0.45 |
+| Generic queries like the 20b analyse wrote | single | 0.05 | 0.30 |
+| Outline-style queries (hand-written, upper bound) | single | 0.25 | 0.75 |
+| Outline-style queries (hand-written, upper bound) | topics | 0.50 | 0.90 |
+
+The outline-style queries were written after seeing the key points, so 0.50 is an upper bound, not a real run.
+
+Topics mode, real run (3 scenarios ex1 to ex3, analyse and draft on gpt-oss-120b, 9 Dec):
+
+| Scoring | Accuracy | Quality |
+|---|---|---|
+| keyword | 0.60 | |
+| either | 0.65 | |
+| judge 120b | 0.50 | 0.49 |
+| judge 20b | 0.35 | |
+
+Hallucination 0.02 (100 quotes verified, 2 rejected), unsupported-claim rate 0.51, $0.008 per answer, latency about 30 s per answer. Pacing waits of about 557 s per 3 scenarios are not counted in latency. Judge 120b against keyword on the 20 points: both_hit=7, keyword_miss_judge_hit=1, keyword_hit_judge_miss=4, both_miss=8.
+
 
 ## Plan
 
@@ -116,8 +160,8 @@ Deadline: Sunday 13 December 2026 (confirmed in the guidance meeting; the origin
 | Date | Work |
 |---|---|
 | Tue 8 Dec | Done: retrieval, config loader, adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix, eval set and runner, client library, analyse and check steps, Docker |
-| Wed 9 Dec | Done: rate limiter, retries, fallback, cost caps, load test, scoring check, retrieval recall tool and fixes. In progress: corpus-aware analyse queries and per-topic drafting |
-| Thu 10 Dec | Rerun the 3-scenario eval with the new method, then thread F: `optimize` |
+| Wed 9 Dec | Done: rate limiter, retries, fallback, cost caps, load test, scoring check, retrieval recall tool and fixes, document outline, per-topic drafting, eval retries, first topics-mode run |
+| Thu 10 Dec | Optional full 20-scenario topics run, then `optimize` |
 | Fri 11 Dec | Full 20-scenario run, held-out scenarios, frontend, document handling fixes |
 | Sat 12 Dec | Write-up PDF, README polish, fresh-clone test, pinned requirements, optional screen recording. Submit at night |
 | Sun 13 Dec | Buffer only |
@@ -142,18 +186,24 @@ Record every wrong or invented answer here with how it was caught and what chang
 - After adding retries, the API test for a model 429 returned 502: the retry worked and then got the mock's plain-text reply. Caught by pytest. Tests that check the first error now build the app without retries.
 - Keyword scoring is off in both directions. It is too strict for paraphrases (the documents write "Annexure-IX", the keyword is "annexure 9"; "1 Apr 2026" misses "april") and too loose for common words ("empanel" and "regist" match almost any answer; on the mock, "Offer an empanelled algo provider" counted as covering the empanelment point, and the judge said no). Caught by reading the 20 key points against the documents and by compare_scoring. Real run: keyword_miss_judge_hit=0, keyword_hit_judge_miss=2, both_miss=12, accuracy keyword 0.44 vs judge 0.37 (3 scenarios, draft only). The low accuracy is real omission, not a scoring artifact.
 - Chunks were cut from the raw PDF text, so the model saw doc 03 page 3 without the word "wouldn't" and read the rule the wrong way round. Caught by retrieval_recall, which showed which pages the model never saw correctly. Fixed: chunks now use the OCR-repaired text.
-- Adding the analyse step and 12 excerpts did not raise accuracy (judge 0.37 before, 0.26 after; keyword 0.44, 0.38, 0.41) and raised hallucination from 0.03 to 0.12. Cause: the 20b analyse step wrote generic queries and retrieval recall fell to 0.05. Caught by compare_scoring and retrieval_recall. Next change: the analyse step gets an outline of the documents and writes queries from the scenario's facts, and the draft is done per topic.
-- A real eval run on the Groq tier failed for two of three scenarios with `getaddrinfo failed` when my internet dropped. The eval runner did not retry connection errors. Caught by the errors=2 line. To fix: eval retries like the API does.
+- Adding the analyse step and 12 excerpts did not raise accuracy (judge 0.37 before, 0.26 after; keyword 0.44, 0.38, 0.41) and raised hallucination from 0.03 to 0.12. Cause: the 20b analyse step wrote generic queries and retrieval recall fell to 0.05. Caught by compare_scoring and retrieval_recall. Changed: the analyse step gets an outline of the documents and query rules, moved to 120b, and the draft is done per topic. Result on the same 3 scenarios: judge 0.50, keyword 0.60, hallucination 0.02.
+- A real eval run on the Groq tier failed for two of three scenarios with `getaddrinfo failed` when my internet dropped. The eval runner did not retry connection errors. Caught by the errors=2 line. Fixed: the eval runner now retries 3 times with backoff, like the API.
+- Accuracy of 0.37 (judge) looked like a model problem, but it was mostly retrieval. Of 14 points the judge missed on 3 scenarios, 10 had none of their pages in the prompt, 2 had some, 2 were draft misses (the undertaking and penalty were on a page the model had). Caught by the recall script. Changed: repaired-text chunks, smaller chunks, turn-taking merge, 12 excerpts, coverage prompt.
+- The analyse step gave no gain in the first ablation because RRF merged its queries badly, not only because the queries were weak. Caught by running retrieval with ideal queries: 0.51 with RRF, 0.71 with turn taking.
+- The 20b judge was too harsh: on the topics-mode answers it gave 0.35 where the 120b judge gave 0.50, saying no to points the answer clearly covers. Caught by reading the compare table. Changed: real numbers use the 120b judge.
+- `retrieval_recall.py --answers` on the topics-mode answers gave recall 0.05, but it reads the saved queries as one single-mode list and ignores the topics, so the number is not valid and is not quoted anywhere. Caught because it did not match the 0.50 judge accuracy. The valid offline topics number comes from `--queries ... --mode topics`.
+- Doc 11 page 42 para 8.3.2.2(3) says orders below the threshold "would require registration", while para (2) and doc 03 say "wouldn't". Caught while reading retrieval misses, then checked by eye. Not an extraction error. Kept as an open question; the prompt says to name both sides instead of picking one.
 
 
 ## Next
 
-1. Per-topic drafting and corpus-aware analyse queries (thread running). Then rerun the 3-scenario eval and the judge, and compare with the numbers above.
-2. Thread F: `optimize` with a budgeted search, writing `config/selected.yaml` and `reports/optimize.csv`, using `--points either` and quality as the target, and the budget ledger for its spend cap.
-3. Full 20-scenario run with the judge, plus held-out scenarios. Fix the "run on the broker's servers" rule being applied to the wrong actor.
-4. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided. Check doc 11 page 42 ("would require registration").
-5. Frontend: one plain HTML page served by the API (scenario box, plan with quotes, not-allowed list, open questions, cost and latency).
-6. Hygiene: pinned requirements, start without keys and `/health`, fresh-clone test of the README.
-7. 2-page write-up PDF (use the load test numbers and the failure log), README polish, optional screen recording.
-8. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-9. Confirm the exact deadline time on 13 December, ideally in writing from HR.
+1. Make topics mode the default (`PLAN_MODE`, `.env.example`, README). Decided, not yet changed in the code.
+2. Optional: full 20-scenario topics run with the 120b judge. On the free tier it does not fit in one day's token limit, so run it in two halves on different days.
+3. `optimize` with a budgeted search, writing `config/selected.yaml` and `reports/optimize.csv`: screen candidate models per step on a small subset, run the full eval only for the best few, use `--points either` and quality as the target, and the budget ledger for its spend cap.
+4. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
+5. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
+6. Frontend: one plain HTML page served by the API (scenario box, plan with quotes, not-allowed list, open questions, cost and latency).
+7. Hygiene: pinned requirements, start without keys and `/health`, fresh-clone test of the README.
+8. 2-page write-up PDF with the sections the assignment asks for (use the load test numbers, the topics-mode results and the failure log), README polish, optional screen recording.
+9. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
+10. Confirm the exact deadline time on 13 December, ideally in writing from HR.
