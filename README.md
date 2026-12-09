@@ -1,4 +1,4 @@
-﻿# Compliance Planner
+# Compliance Planner
 
 Turns a business scenario about algorithmic trading in India into a compliance plan, backed by citations from SEBI and NSE documents.
 
@@ -18,7 +18,7 @@ The source documents live in `data/documents`. Run
 
     python scripts/ingest.py
 
-to write page-level text and search chunks to `data/processed`. Every chunk keeps its document id and PDF page number so answers can cite them.
+to write page-level text and search chunks to `data/processed`. Chunks are 800 characters with 150 overlap (2146 chunks), cut from the OCR-repaired text described below. Every chunk keeps its document id and PDF page number so answers can cite them.
 
 Some phrases in the PDFs are pasted in as small images, so the text extractor skips them. `data/page_fixes.json` holds page text recovered from those images with OCR. The corpus keeps both the original text and the repaired text, and a quote counts as found if it appears in either one.
 
@@ -39,6 +39,7 @@ Every quote in an answer is checked against the text of the cited page (`app/ver
     pip install -r requirements-dev.txt
     python scripts/ingest.py
     pytest
+
 ## Searching the documents
 
 `app/retrieve.py` is a BM25 search I wrote by hand. It gives each chunk a score based on the query words it contains. Rare words count more, and very long chunks are damped. Then the score is multiplied by a factor from `data/registry.json`: in force 1.0, partly amended 0.9, superseded 0.3. Old documents go down the list but are not deleted. Each hit also lists the newer documents that amend or replace it (`changed_by`).
@@ -53,14 +54,15 @@ You can also copy `.env.example` to `.env` (it is git-ignored). A wrong config g
 
 ## Calling models
 
-`app/llm.py` has one adapter for each API format. `build_adapter(cfg)` picks the right one. `complete(system, user)` and `await acomplete(system, user)` return the text, token counts, cost in USD and latency. Errors are typed (`LLMRateLimited`, `LLMTimeout`, `LLMAuthError`, `LLMServerError`, `LLMConnectionError`). The adapters do not retry. That is done in a later step.
+`app/llm.py` has one adapter for each API format. `build_adapter(cfg)` picks the right one. `complete(system, user)` and `await acomplete(system, user)` return the text, token counts, cost in USD and latency. Errors are typed (`LLMRateLimited`, `LLMTimeout`, `LLMAuthError`, `LLMServerError`, `LLMConnectionError`). The adapters do not retry. Retries live in `app/retry.py` (see the rate limits section).
 
 `tests/mock_llm.py` is a fake LLM server for both formats, so tests cost nothing. To run it alone: `python -m tests.mock_llm --port 8099`.
+
 ## Plan endpoint
 
 `POST /v1/plan` takes a business scenario and returns a plan, a not-allowed list, open questions and usage.
 
-How it works: the scenario is searched in the documents (BM25, with old documents ranked lower), the best 6 excerpts go into a prompt together with today's date and each document's status, and the model answers in JSON. Every quote is then checked against the cited page. A quote on the wrong page gets the right page, and a quote that is not in the documents is dropped. A plan step left with no verified citation is marked `"unsupported": true`.
+How it works: the scenario is searched in the documents (BM25, with old documents ranked lower), the best excerpts (12 by default) go into a prompt together with today's date and each document's status, and the model answers in JSON. Every quote is then checked against the cited page. A quote on the wrong page gets the right page, and a quote that is not in the documents is dropped. A plan step left with no verified citation is marked `"unsupported": true`.
 
 Setup (PowerShell, repo root, venv active):
 
@@ -71,7 +73,7 @@ $env:GROQ_API_KEY = "your key"
 uvicorn app.api:app --port 8000
 ```
 
-The model comes from `config/models.yaml`. Pick it with `$env:PLAN_MODEL = "groq-gpt-oss-20b"` (default `groq-gpt-oss-120b`), and use another file with `$env:PLAN_MODELS_FILE`. The number of excerpts is 6, or set `$env:PLAN_TOP_K`.
+The model comes from `config/models.yaml`. Pick it with `$env:PLAN_MODEL = "groq-gpt-oss-20b"` (default `groq-gpt-oss-120b`), and use another file with `$env:PLAN_MODELS_FILE`. The number of excerpts is 12, or set `$env:PLAN_TOP_K`.
 
 Call it:
 
@@ -90,9 +92,9 @@ Errors look like `{"error": {"type": "...", "message": "..."}}`: 422 bad input, 
 
 ### Groq free tier notes
 
-The Groq free tier allows 8,000 tokens per minute per model, and a request counts its prompt plus `max_output_tokens`. A 6-excerpt prompt is about 2,200 to 2,500 tokens (my rough count, 4 characters per token), so it fits with the 4,096 output reserve. With 10 excerpts it was about 3,700 and the retry went over the limit.
+The Groq free tier allows 8,000 tokens per minute per model, and a request counts its prompt plus `max_output_tokens`. A 6-excerpt prompt is about 2,200 to 2,500 tokens (my rough count, 4 characters per token), so it fits with the 4,096 output reserve. With 10 of the old 1400-character excerpts it was about 3,700 and the retry went over the limit. Chunks are now 800 characters, so 12 excerpts is about 3,200 tokens at worst, which still fits.
 
-The gpt-oss models think before they answer, and the thinking uses output tokens. With a 2,048 limit the JSON came back cut off or empty. The config now sets `reasoning_effort: low` for gpt-oss (Groq accepts low, medium, high) and `none` for Qwen, and `max_output_tokens: 4096`. `tokens_per_minute` is in the config but not used yet; the rate limiter will use it.
+The gpt-oss models think before they answer, and the thinking uses output tokens. With a 2,048 limit the JSON came back cut off or empty. The config now sets `reasoning_effort: low` for gpt-oss (Groq accepts low, medium, high) and `none` for Qwen, and `max_output_tokens: 4096`. `tokens_per_minute` in the config is used by the rate limiter and by the eval runner's pacing.
 ## Evaluation
 
 `eval/scenarios.jsonl` has 20 scenarios: 7 normal plans, 4 where something is not allowed, 4 that the documents don't settle, and 5 where an older document was amended or replaced. Each one lists the key points a good answer must contain (with a few keywords per point), the citations a good answer would use, and flags saying whether the answer must have a not-allowed list or open questions. Every expected quote is checked against the documents by `tests/test_eval_citations.py`.
@@ -120,7 +122,8 @@ python scripts\run_eval.py --model groq-gpt-oss-120b --limit 3
 python scripts\run_eval.py --model groq-gpt-oss-120b --ids am_market_orders_nnf,un_third_party_developer
 ```
 
-Groq's free tier allows 8,000 tokens per minute per model, and it counts the reserved output (prompt plus `max_output_tokens`, about 6,400 tokens per call). The runner keeps a 60-second window of tokens used and waits before the next call, so a full run takes about one minute per scenario (around 20 minutes per model). The limit comes from `limits.tokens_per_minute` in the config. `--tokens-per-minute N` overrides it (0 turns pacing off), and `--delay-s` adds a fixed pause between calls. If a call fails (429, timeout, bad JSON), the scenario is written as an error row and the run carries on.
+Groq's free tier allows 8,000 tokens per minute per model, and it counts the reserved output (prompt plus `max_output_tokens`, about 6,400 tokens per call). The runner keeps a 60-second window of tokens used and waits before the next call, so a full run takes about one minute per scenario (around 20 minutes per model). The limit comes from `limits.tokens_per_minute` in the config. `--tokens-per-minute N` overrides it (0 turns pacing off), and `--delay-s` adds a fixed pause between calls. A call that fails with a connection error, timeout, 429 or 5xx is tried 3 times with backoff, like the API does. If it still fails (or the JSON is bad), the scenario is written as an error row that counts as accuracy 0, and the run carries on.
+
 ## Python client
 
 `client/` is a small package so other code can call the API without knowing the server. Install it from the repo root with the venv active:
@@ -162,14 +165,15 @@ python client\examples\try_plan.py --async
 ```
 
 Tests: `pytest client/tests` (no server or key needed). `tests/test_client_against_api.py` also runs the client against the real app with the mock LLM.
+
 ## How a plan is made (three steps)
 
 This replaces the old "plan endpoint" text that said the pipeline is one search and one model call.
 
 Each request runs up to three model steps:
 
-1. **analyse**: a small call reads the scenario and today's date and returns a few topics and up to 5 search queries. If the reply is broken or the call fails, the pipeline just searches with the scenario text and notes `analyse=fallback`.
-2. **draft**: the scenario plus every query goes through the BM25 retriever. The lists are merged with reciprocal rank fusion (each excerpt gets `1 / (60 + rank)` from every list it shows up in), with at most 4 excerpts per document and 8 in total (`PLAN_TOP_K` changes it). The model writes the plan from these excerpts and must cover each topic or put it in open questions. Every quote is checked with `check_quote` as before.
+1. **analyse**: a call reads the scenario, today's date and a short outline of the documents, and returns up to 6 topics with 1 or 2 search queries each (see Per-topic drafting). If the reply is broken or the call fails, the pipeline just searches with the scenario text and notes `analyse=fallback`.
+2. **draft**: the scenario plus every query goes through the BM25 retriever. The lists are merged by taking turns (best hit of each query, then the second best, and so on), with at most 5 excerpts per document and 12 in total (`PLAN_TOP_K` changes it). This used to be reciprocal rank fusion, see Retrieval recall for why it changed. The model writes the plan from these excerpts and must cover each topic or put it in open questions. Every quote is checked with `check_quote` as before.
 3. **check**: a small call sees only the claims and their verified quotes and says for each quote if it really supports its claim. A quote that does not is removed. A claim with no quote left is kept but marked `"unsupported": true`. If the call fails the draft is kept and the step is marked `skipped`.
 
 ### Picking a model per step
@@ -178,7 +182,7 @@ Each request runs up to three model steps:
 
 ```yaml
 steps:
-  analyse: groq-gpt-oss-20b
+  analyse: groq-gpt-oss-120b
   draft: groq-gpt-oss-120b
   check: groq-gpt-oss-20b
 ```
@@ -202,7 +206,7 @@ python scripts\run_eval.py --limit 3
 
 ### Run time on the Groq free tier
 
-Groq counts prompt plus reserved output tokens, 8,000 per minute per model. The eval runner keeps a separate token budget per model. With the example `steps` (20b for analyse and check, 120b for draft) a scenario takes about a minute, so `--limit 3` takes about 2 to 3 minutes and all 20 take about 20 minutes. With all steps on one model it is about twice as slow.
+Groq counts prompt plus reserved output tokens, 8,000 per minute per model. The eval runner keeps a separate token budget per model. In single mode with analyse and draft on 120b and check on 20b a scenario takes about a minute, so `--limit 3` takes about 2 to 3 minutes and all 20 take about 20 minutes. With all steps on one model it is about twice as slow.
 ## Run with Docker
 
 You need Docker Desktop running. Put your Groq key in a `.env` file in the repo root:
@@ -255,6 +259,7 @@ Load test (mock models, no key needed, about 3 minutes):
     python scripts/load_test.py
 
 It sends 25 parallel requests three times: normal limits, a tight total budget, and a draft model that only returns 429s, timeouts and 500s. My run: 25 of 25 answered within limits, the ledger matched the sum of request costs exactly, the tight budget was never passed (7 answered, 18 got a clean 402), and the fallback model answered all 25 in the third run.
+
 ## Checking the scoring
 
 The eval checks each key point with keywords. That is fast and free, but it can miss an answer that says the same thing in other words, and it can pass an answer that only uses a common word like "registered".
@@ -277,3 +282,67 @@ The eval can also use the judge with `--points`:
     quality = accuracy x (1 - hallucination_rate)
 
 One number that is high only when the answer covers the key points and its quotes are real. An answer with good coverage but invented quotes gets pulled down. The eval prints it next to accuracy, writes it per scenario in the CSV, and writes the totals to `reports/eval_<model>_<steps>_summary.csv`. The optimizer tries to get the highest quality within the budget.
+
+## Retrieval recall
+
+The model can only cover a rule if retrieval puts that rule's page in the prompt. `scripts/retrieval_recall.py` checks this without calling any model.
+
+`eval/point_pages.json` lists, for every key point in `eval/scenarios.jsonl`, the pages it rests on (only pages the scenario already cites). The script runs the real search on each scenario and marks each key point:
+
+- `full`: the expected quote from every needed page is in the excerpts
+- `part`: only some pages are there
+- `none`: none are there
+
+```powershell
+python scripts\retrieval_recall.py
+python scripts\retrieval_recall.py --top-k 8 --limit 3
+python scripts\retrieval_recall.py --limit 3 --queries eval\queries\outline_ex1-3.json --mode topics
+```
+
+`--queries` takes a file of hand-written topics and queries, and `--mode` searches them as one list or per topic. `--answers` reuses the queries saved in an answers file (single mode only, so it does not give a real number for a topics run). `--compare` takes a `compare_scoring.py` CSV and says, for every point the answer missed, whether it was a retrieval miss (page never sent) or a draft miss (page sent, model left it out). The table is written to `reports/recall_k<top_k>.csv`.
+
+What changed after measuring it:
+
+- Chunks are made from the OCR-repaired text and are 800 characters (150 overlap) instead of 1400.
+- Several searches are merged by taking turns instead of RRF, at most 5 chunks per document.
+- Default `PLAN_TOP_K` is 12.
+
+| Setup | Recall (all 20 scenarios) |
+|---|---|
+| Old retrieval, scenario text only, 8 excerpts | 0.44 |
+| New retrieval, scenario text only, 12 excerpts | 0.50 |
+| New retrieval, scenario plus 8 good queries, 12 excerpts | 0.71 |
+
+The last row uses the key points as queries, so it is the best case for the analyse step, not a real run.
+
+`AS_OF_DATE` (for example `2026-12-09`) sets the date written into every prompt. Empty means today.
+
+## Per-topic drafting
+
+The analyse step gets a short outline of the 16 documents (id, date, title, status and a few topic phrases taken word for word from each document, in `data/outline.json`). It returns up to 6 topics, each with 1 or 2 search queries in the documents' own words. A test checks every phrase in the outline against its document, so the outline never names something that is not there.
+
+There are two ways to draft, chosen with `PLAN_MODE` or `--mode`:
+
+- `single`: all queries go into one search, 12 excerpts, one draft call.
+- `topics`: each topic gets its own search (5 excerpts, no excerpt used twice) and its own small draft call. The answers are merged and repeated items are dropped. Then the quote check and the optional check step run as before.
+
+The default in the code is still `single`. Topics mode won on my first real run (below), so it will become the default in the next step.
+
+In topics mode every call goes through the same limiter, retries, fallback and budget ledger. If the per-request cap is hit halfway, the remaining topics are skipped and the reply has what was already drafted. `usage.models` shows one entry per call (`analyse`, `draft 1`, `draft 2`, ...).
+
+```powershell
+python scripts\run_plan.py "A stockbroker wants to let its retail clients run their own Python strategies through its trading API. What must it do?" --steps analyse,draft --mode topics
+python scripts\run_eval.py --limit 3 --steps analyse,draft --mode topics
+```
+
+My results on the first 3 scenarios (gpt-oss-120b for analyse and draft):
+
+| Setup | Keyword acc | Judge acc (120b) | Hallucination | Cost per answer |
+|---|---|---|---|---|
+| Draft only | 0.44 | 0.37 (20b judge) | 0.03 | not recorded |
+| Analyse (20b, no outline) and draft | 0.41 | 0.26 (20b judge) | 0.12 | not recorded |
+| Analyse with outline, topics mode | 0.60 | 0.50 | 0.02 | $0.008 |
+
+In the topics run, `either` scoring gave 0.65, quality (judge) was 0.49, 100 quotes were verified and 2 rejected, and the unsupported-claim rate was 0.51. The 20b judge gave the same answers only 0.35, it says no to points that are clearly there, so I use the 120b judge for real numbers.
+
+Topics mode makes about 8 calls per answer instead of 2 or 3, so it costs about 4 times as much. The model time is about 30 s per answer, but on Groq's free tier (8,000 tokens per minute) the runner also waits about 557 s for every 3 scenarios, which is not counted in latency.
