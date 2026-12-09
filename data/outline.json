@@ -1,0 +1,18 @@
+{
+  "01": ["algo providers", "Empanelment and Registration of Algo Providers", "execution algos", "black box", "specified threshold", "unique vendor client specific API key", "static IP"],
+  "02": ["go live", "milestones", "barred from onboarding new retail clients", "April 01, 2026"],
+  "03": ["API Access Standards for Clients", "static IP", "APIs without registering algo", "Broker generated algos", "Threshold Orders Per Second", "generic algo ID", "Risk Management"],
+  "04": [],
+  "05": ["Registration of Algo product", "Whitebox", "Blackbox", "Tech savvy client", "10 OPS", "two factor authentication", "brokers servers", "shall be the principal", "audit trail"],
+  "06": ["ISO certification", "VAPT"],
+  "07": ["API / Algo provider facility", "third party service provider"],
+  "08": ["ISO certification within 3 months", "provisional empanelment"],
+  "09": ["hosting requirements", "static IP address mandatory", "tech savvy", "basket orders for unregistered algos", "black box algo", "multiple third party RAs"],
+  "10": [],
+  "11": ["Internet Based Trading", "STWT", "smart order routing", "white box", "empanelled vendor", "registration with the Exchange"],
+  "12": ["own algos", "programming knowledge", "static IP", "undertaking", "non-adherence", "escalation"],
+  "13": [],
+  "14": ["registration of research analyst", "research report", "certification", "conflict of interest", "disclosures"],
+  "15": ["model portfolio", "past performance", "fees", "compliance audit"],
+  "16": ["internet based trading", "direct market access", "two-factor authentication", "system audit", "cyber security"]
+}
