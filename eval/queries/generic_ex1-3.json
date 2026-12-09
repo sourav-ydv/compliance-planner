@@ -1,0 +1,122 @@
+{
+ "ex1_broker_client_python": {
+  "topics": [
+   {
+    "topic": "api access",
+    "queries": [
+     "API access requirements for retail clients"
+    ]
+   },
+   {
+    "topic": "registration",
+    "queries": [
+     "algo trading registration requirements NSE"
+    ]
+   },
+   {
+    "topic": "risk",
+    "queries": [
+     "risk management requirements for brokers"
+    ]
+   },
+   {
+    "topic": "records",
+    "queries": [
+     "record keeping for algo trades"
+    ]
+   },
+   {
+    "topic": "monitoring",
+    "queries": [
+     "monitoring and audit trail requirements NSE"
+    ]
+   },
+   {
+    "topic": "penalties",
+    "queries": [
+     "penalties for non-compliance SEBI NSE"
+    ]
+   }
+  ]
+ },
+ "ex2_ra_black_box_multi_broker": {
+  "topics": [
+   {
+    "topic": "ra",
+    "queries": [
+     "research analyst registration requirements SEBI"
+    ]
+   },
+   {
+    "topic": "approval",
+    "queries": [
+     "algo strategy approval process"
+    ]
+   },
+   {
+    "topic": "brokers",
+    "queries": [
+     "multi broker order placement rules"
+    ]
+   },
+   {
+    "topic": "disclosure",
+    "queries": [
+     "disclosure requirements to subscribers"
+    ]
+   },
+   {
+    "topic": "records",
+    "queries": [
+     "record keeping for algo trades"
+    ]
+   },
+   {
+    "topic": "penalties",
+    "queries": [
+     "penalties for non-compliance SEBI NSE"
+    ]
+   }
+  ]
+ },
+ "ex3_unregistered_fintech_shared_key": {
+  "topics": [
+   {
+    "topic": "registration",
+    "queries": [
+     "fintech registration requirements SEBI"
+    ]
+   },
+   {
+    "topic": "keys",
+    "queries": [
+     "API key sharing rules"
+    ]
+   },
+   {
+    "topic": "broker",
+    "queries": [
+     "broker responsibilities for third party apps"
+    ]
+   },
+   {
+    "topic": "consent",
+    "queries": [
+     "client consent and authorization"
+    ]
+   },
+   {
+    "topic": "monitoring",
+    "queries": [
+     "monitoring and audit trail requirements NSE"
+    ]
+   },
+   {
+    "topic": "penalties",
+    "queries": [
+     "penalties for non-compliance SEBI NSE"
+    ]
+   }
+  ]
+ }
+}

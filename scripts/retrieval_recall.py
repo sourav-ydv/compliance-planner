@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.config import ConfigError
 from app.evaluate import load_scenarios, select_scenarios
-from app.pipeline import pick_top_k
+from app.pipeline import MODES, TOPIC_TOP_K, flat_queries, pick_top_k, topic_hits
 from app.recall import add_miss_types, count_miss_types, load_point_pages, read_verdicts, scenario_rows, summarize
 from app.retrieve import Retriever
 
@@ -24,6 +24,8 @@ def parse_args(argv):
     ap.add_argument("--ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--answers")
+    ap.add_argument("--queries")
+    ap.add_argument("--mode", choices=MODES, default="single")
     ap.add_argument("--compare")
     ap.add_argument("--out")
     return ap.parse_args(argv)
@@ -35,6 +37,27 @@ def saved_queries(path):
     with open(path, encoding="utf-8") as f:
         saved = json.load(f)
     return {a["id"]: (a.get("answer") or {}).get("queries", []) for a in saved}
+
+
+def query_topics(path):
+    if not path:
+        return {}
+    with open(path, encoding="utf-8") as f:
+        saved = json.load(f)
+    return {sid: value["topics"] for sid, value in saved.items()}
+
+
+def scenario_hits(retriever, scenario, topics, queries, mode, k):
+    if mode == "topics" and topics:
+        used = set()
+        return [h for t in topics for h in topic_hits(retriever, t, min(k, TOPIC_TOP_K), used)]
+    return retriever.search_many([scenario] + (flat_queries(topics) or queries), k=k)
+
+
+def describe_queries(args):
+    if args.queries:
+        return f"from {Path(args.queries).name}"
+    return "saved" if args.answers else "scenario only"
 
 
 def write_rows(rows, path):
@@ -64,6 +87,7 @@ def main(argv=None, retriever=None):
         scenarios = select_scenarios(load_scenarios(args.scenarios), ids, args.limit)
         point_pages = load_point_pages(args.point_pages)
         queries = saved_queries(args.answers)
+        topics = query_topics(args.queries)
         verdicts = read_verdicts(args.compare) if args.compare else {}
     except (ConfigError, ValueError, OSError, KeyError) as e:
         print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
@@ -71,12 +95,12 @@ def main(argv=None, retriever=None):
     retriever = retriever or Retriever.load()
     rows = []
     for s in scenarios:
-        hits = retriever.search_many([s["scenario"]] + queries.get(s["id"], []), k=k)
+        hits = scenario_hits(retriever, s["scenario"], topics.get(s["id"], []), queries.get(s["id"], []), args.mode, k)
         rows.extend(scenario_rows(s, point_pages[s["id"]], hits))
     add_miss_types(rows, verdicts)
     print_rows(rows)
     summary = summarize(rows)
-    print(f"top_k={k} queries={'saved' if args.answers else 'scenario only'} points={summary['points']} "
+    print(f"top_k={k} mode={args.mode} queries={describe_queries(args)} points={summary['points']} "
           f"no_source={summary['no_source']}")
     print(f"recall_full={summary['recall_full']:.2f} (all pages found: {summary['full']}) "
           f"recall_some={summary['recall_some']:.2f} (at least one page: {summary['some']})")

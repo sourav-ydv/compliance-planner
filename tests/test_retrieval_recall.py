@@ -64,3 +64,26 @@ def test_missing_scenarios_file_is_reported(tmp_path, capsys):
 def test_real_retrieval_runs_on_all_scenarios(tmp_path, capsys):
     assert main(["--out", str(tmp_path / "r.csv")]) == 0
     assert "points=105" in capsys.readouterr().out
+
+
+def write_queries(tmp_path, topics):
+    path = tmp_path / "queries.json"
+    path.write_text(json.dumps({"s1": {"topics": topics}}), encoding="utf-8")
+    return str(path)
+
+
+def test_query_file_in_single_mode(tmp_path, capsys):
+    queries = write_queries(tmp_path, [{"topic": "records", "queries": ["audit trail five years"]}])
+    args = setup(tmp_path) + ["--queries", queries, "--top-k", "2"]
+    assert main(args, retriever=Retriever(CHUNKS)) == 0
+    out = capsys.readouterr().out
+    assert "mode=single queries=from queries.json" in out and "recall_full=1.00" in out
+
+
+def test_query_file_in_topics_mode_searches_each_topic(tmp_path, capsys):
+    queries = write_queries(tmp_path, [{"topic": "limits", "queries": ["reject orders exceeding limit"]},
+                                       {"topic": "records", "queries": ["audit trail five years"]}])
+    args = setup(tmp_path) + ["--queries", queries, "--mode", "topics"]
+    assert main(args, retriever=Retriever(CHUNKS)) == 0
+    out = capsys.readouterr().out
+    assert "mode=topics" in out and "recall_full=1.00" in out

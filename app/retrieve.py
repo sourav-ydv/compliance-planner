@@ -91,10 +91,11 @@ class Retriever:
                 break
         return hits
 
-    def search_many(self, queries, k=8, max_per_doc=MAX_PER_DOC):
-        lists = [self.search(q, k=k, max_per_doc=max_per_doc) for q in queries]
-        hits, seen, per_doc = [], set(), Counter()
-        for rank in range(k):
+    def search_many(self, queries, k=8, max_per_doc=MAX_PER_DOC, skip=()):
+        depth = k + len(skip)
+        lists = [self.search(q, k=depth, max_per_doc=max_per_doc) for q in queries]
+        hits, seen, per_doc = [], set(skip), Counter()
+        for rank in range(depth):
             for results in lists:
                 if rank >= len(results):
                     continue

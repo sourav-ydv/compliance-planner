@@ -1,0 +1,136 @@
+{
+ "ex1_broker_client_python": {
+  "topics": [
+   {
+    "topic": "client API access and static IP",
+    "queries": [
+     "tech savvy client static IP API key",
+     "API access standards for clients static IP"
+    ]
+   },
+   {
+    "topic": "orders per second threshold",
+    "queries": [
+     "orders per second threshold client algo registration",
+     "generic algo ID APIs without registering algo"
+    ]
+   },
+   {
+    "topic": "registering client algos",
+    "queries": [
+     "clients generated registered algos exchange registration",
+     "client direct API algo registration"
+    ]
+   },
+   {
+    "topic": "broker API setup and risk checks",
+    "queries": [
+     "broker API registration risk management system",
+     "two factor authentication API audit trail"
+    ]
+   },
+   {
+    "topic": "tech-savvy undertaking and penalty",
+    "queries": [
+     "undertaking tech-savvy retail clients own algos",
+     "non-adherence penalty escalation static IP"
+    ]
+   },
+   {
+    "topic": "go-live timeline",
+    "queries": [
+     "go live milestones April 01, 2026 brokers"
+    ]
+   }
+  ]
+ },
+ "ex2_ra_black_box_multi_broker": {
+  "topics": [
+   {
+    "topic": "black box algo and RA registration",
+    "queries": [
+     "black box algo research analyst registration",
+     "algos logic not known user not replicable"
+    ]
+   },
+   {
+    "topic": "RA regulations",
+    "queries": [
+     "registration of research analyst certification",
+     "research report black box algo"
+    ]
+   },
+   {
+    "topic": "algo provider empanelment",
+    "queries": [
+     "empanelment algo provider exchange",
+     "research analyst algo provider multiple third party RAs"
+    ]
+   },
+   {
+    "topic": "black box registration documents",
+    "queries": [
+     "Blackbox registration of algo product undertaking",
+     "renew RA certificate undertaking"
+    ]
+   },
+   {
+    "topic": "several brokers",
+    "queries": [
+     "algo ID same algo another broker",
+     "strategies run on brokers servers principal agent"
+    ]
+   },
+   {
+    "topic": "changes to the algo",
+    "queries": [
+     "change in logic black box fresh registration"
+    ]
+   }
+  ]
+ },
+ "ex3_unregistered_fintech_shared_key": {
+  "topics": [
+   {
+    "topic": "fintech as algo provider",
+    "queries": [
+     "algo provider agent of broker principal",
+     "API orders treated as algo orders"
+    ]
+   },
+   {
+    "topic": "empanelment instead of SEBI registration",
+    "queries": [
+     "empanelment algo provider exchange criteria",
+     "ISO certification provisional empanelment 3 months"
+    ]
+   },
+   {
+    "topic": "shared API key",
+    "queries": [
+     "unique vendor client specific API key",
+     "open APIs not permitted static IP whitelisted"
+    ]
+   },
+   {
+    "topic": "broker duties",
+    "queries": [
+     "broker due diligence empanelled algo providers only",
+     "two factor authentication vendor API"
+    ]
+   },
+   {
+    "topic": "responsibility for orders",
+    "queries": [
+     "broker responsible complaints algo provider orders"
+    ]
+   },
+   {
+    "topic": "algo registration",
+    "queries": [
+     "algos provided by algo provider registration exchange"
+    ]
+   }
+  ]
+ }
+}
