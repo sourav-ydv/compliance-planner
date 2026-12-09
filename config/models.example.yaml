@@ -52,6 +52,6 @@ models:
     limits: {requests_per_minute: 50, max_concurrent: 10, timeout_s: 90, max_output_tokens: 4096}
 
 steps:
-  analyse: groq-gpt-oss-20b
+  analyse: groq-gpt-oss-120b
   draft: groq-gpt-oss-120b
   check: groq-gpt-oss-20b

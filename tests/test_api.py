@@ -173,3 +173,14 @@ def test_default_model_is_in_example_config(monkeypatch):
     monkeypatch.delenv("PLAN_MODEL", raising=False)
     monkeypatch.setenv("PLAN_MODELS_FILE", "config/models.example.yaml")
     assert pick_model().id == DEFAULT_MODEL == "groq-gpt-oss-120b"
+
+
+def test_topics_mode_reports_each_topic_call(client, mock_llm, monkeypatch):
+    monkeypatch.setenv("PLAN_MODE", "topics")
+    mock_llm.reply = chain_replies(analysis_reply(["static ip api key", "orders per second"], ["ip", "ops"]),
+                                   reply_with(GOOD_PLAN), verdicts_reply(True))
+    resp = post(client)
+    assert resp.status_code == 200
+    usage = resp.json()["usage"]
+    assert [m["step"] for m in usage["models"]] == ["analyse", "draft 1", "draft 2", "check"]
+    assert usage["cost_usd"] == pytest.approx(sum(m["cost_usd"] for m in usage["models"]), abs=1e-5)

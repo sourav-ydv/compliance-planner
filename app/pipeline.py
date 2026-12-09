@@ -9,25 +9,38 @@ from app.config import STEP_NAMES, ConfigError
 from app.corpus import Corpus
 from app.guard import Guard
 from app.llm import LLMError, build_adapter, estimate_tokens
+from app.outline import build_outline
 from app.retrieve import Retriever
 from app.retry import with_retries
+from app.textnorm import skeleton
 from app.verify import check_quote
 
 DEFAULT_TOP_K = 12
 ANALYSE_MAX_TOKENS = 1024
 CHECK_MAX_TOKENS = 2048
-MAX_TOPICS = 8
-MAX_QUERIES = 8
+TOPIC_MAX_TOKENS = 2048
+TOPIC_TOP_K = 5
+MAX_TOPICS = 6
+MAX_TOPIC_QUERIES = 2
+MAX_QUERIES = 12
 MAX_TEXT = 200
+MODES = ("single", "topics")
 
 ANALYSE_PROMPT = """You prepare the research for a question about algorithmic trading rules in India (SEBI and NSE circulars).
-Read the scenario and list what a compliant plan for it must cover: who must register or be empanelled, what the broker
-must set up and keep checking, what the client may and may not do, limits and thresholds, deadlines, penalties and records.
-Write up to 8 short topics and up to 8 search queries, one query per topic. A query is 4 to 8 keywords in the words a
-circular would use, for example "algo provider empanelment with exchange" rather than "how does a company get approved".
+You get today's date, an outline of the documents that can be searched and a scenario. The outline gives each document's
+id, date, title, status and its main topics in its own words.
+List the obligation areas a compliant answer to this scenario must cover, up to 6 topics, most important first.
+Think of who must register or be empanelled, what each actor must set up, what is not allowed, limits, deadlines,
+undertakings and penalties, but only where the scenario needs them.
+For each topic write 1 or 2 search queries. Query rules:
+- Build each query from the scenario's own actors and facts, such as the client, broker, algo provider, research
+  analyst, API key or orders per second, and from the outline's wording.
+- 3 to 8 specific words, in the documents' own terms. Write "client direct API algo registration exchange", not
+  "how does a client get approval".
+- No generic themes such as "penalties for non-compliance" or "record keeping" unless the scenario is about them.
 Do not answer the scenario.
 Reply with one JSON object and nothing else, in this shape:
-{"topics": ["..."], "queries": ["..."]}"""
+{"topics": [{"topic": "...", "queries": ["..."]}]}"""
 
 SYSTEM_PROMPT = """You are a compliance assistant for algorithmic trading rules in India.
 Answer only from the document excerpts you are given. Do not use outside knowledge.
@@ -35,6 +48,8 @@ Use today's date to decide which rules and deadlines apply now.
 Each excerpt has a document name, a page number and a status.
 If a document is marked SUPERSEDED or AMENDED, use the document that replaces or amends it.
 If two documents disagree, the newer one in force wins. Say in that item's why which document you followed.
+If two documents or paragraphs disagree and neither is clearly newer, put the point in open_questions and name both
+documents and paragraphs in why_unclear.
 Read every excerpt. Turn every obligation, condition, limit, deadline, penalty and record-keeping duty that applies to
 the scenario into its own plan item: one rule per item, never several rules merged into one. Keep numbers, dates,
 thresholds and amounts exactly as the document writes them.
@@ -68,6 +83,7 @@ class Resources:
         self.retriever = retriever
         self.corpus = corpus
         self.files = {d["id"]: d["file"] for d in corpus.registry["documents"]}
+        self.outline = build_outline(corpus)
 
     @classmethod
     def load(cls):
@@ -89,6 +105,7 @@ class PlanResult:
     topics: list = field(default_factory=list)
     queries: list = field(default_factory=list)
     sources: list = field(default_factory=list)
+    mode: str = "single"
 
 
 class Chain:
@@ -102,17 +119,17 @@ class Chain:
     def spent(self):
         return sum(s["cost_usd"] for s in self.steps)
 
-    def entry(self, step):
+    def entry(self, name, step=None):
         for s in self.steps:
-            if s["step"] == step:
+            if s["step"] == name:
                 return s
-        s = {"step": step, "model": self.models[step].id, "status": "ok", "input_tokens": 0, "output_tokens": 0,
+        s = {"step": name, "model": self.models[step or name].id, "status": "ok", "input_tokens": 0, "output_tokens": 0,
              "cost_usd": 0.0, "latency_ms": 0, "retries": 0}
         self.steps.append(s)
         return s
 
-    def mark(self, step, status, note):
-        s = self.entry(step)
+    def mark(self, name, status, note, step=None):
+        s = self.entry(name, step)
         s["status"] = status
         s["note"] = note[:300]
 
@@ -124,30 +141,31 @@ class Chain:
             raise BudgetExceeded(f"step {step}: spent {self.spent():.4f} USD plus worst-case {worst:.4f} USD "
                                  f"is above max_cost_usd {self.max_cost_usd}")
 
-    def call(self, step, system, user, max_tokens=None):
+    def call(self, step, system, user, max_tokens=None, name=None):
+        name = name or step
         cfg = self.models[step]
         tried, failures = [], []
         while True:
             tried.append(cfg.id)
             try:
-                result = self.call_model(step, cfg, system, user, max_tokens)
+                result = self.call_model(name, step, cfg, system, user, max_tokens)
             except LLMError as e:
                 failures.append(f"{cfg.id}: {type(e).__name__}: {e}")
                 cfg = self.guard.fallback_for(cfg)
                 if cfg is None or cfg.id in tried:
                     raise
                 continue
-            self.add_usage(step, result, failures)
+            self.add_usage(name, step, result, failures)
             return result
 
-    def call_model(self, step, cfg, system, user, max_tokens):
+    def call_model(self, name, step, cfg, system, user, max_tokens):
         max_tokens = min(max_tokens or cfg.limits.max_output_tokens, cfg.limits.max_output_tokens)
-        self.check_budget(step, cfg, system, user, max_tokens)
+        self.check_budget(name, cfg, system, user, max_tokens)
         ledger = self.guard.ledger
         reserved = ledger.reserve(cfg.cost(estimate_tokens(system + user), max_tokens)) if ledger else 0.0
         try:
             result = with_retries(lambda: self.attempt(cfg, system, user, max_tokens), self.guard.attempts,
-                                  self.guard.sleep, on_retry=lambda *_: self.count_retry(step))
+                                  self.guard.sleep, on_retry=lambda *_: self.count_retry(name, step))
         except BaseException:
             if ledger:
                 ledger.release(reserved)
@@ -179,11 +197,11 @@ class Chain:
             self.pacer.record(cfg, max(reserve, result.input_tokens + result.output_tokens))
         return result
 
-    def count_retry(self, step):
-        self.entry(step)["retries"] += 1
+    def count_retry(self, name, step):
+        self.entry(name, step)["retries"] += 1
 
-    def add_usage(self, step, result, failures):
-        s = self.entry(step)
+    def add_usage(self, name, step, result, failures):
+        s = self.entry(name, step)
         s["input_tokens"] += result.input_tokens
         s["output_tokens"] += result.output_tokens
         s["cost_usd"] += result.cost_usd
@@ -257,24 +275,43 @@ def clean_strings(value, limit):
     return [v.strip()[:MAX_TEXT] for v in value if isinstance(v, str) and v.strip()][:limit]
 
 
+def read_topic(item):
+    if not isinstance(item, dict):
+        return None
+    names = clean_strings([item.get("topic")], 1)
+    queries = clean_strings(item.get("queries"), MAX_TOPIC_QUERIES)
+    if not names or not queries:
+        return None
+    return {"topic": names[0], "queries": queries}
+
+
 def read_analysis(text):
-    data = parse_json(text)
-    queries = clean_strings(data.get("queries"), MAX_QUERIES)
-    if not queries:
-        raise BadModelOutput("analyse reply has no queries")
-    return clean_strings(data.get("topics"), MAX_TOPICS), queries
+    raw = parse_json(text).get("topics")
+    topics = [t for t in map(read_topic, raw if isinstance(raw, list) else []) if t][:MAX_TOPICS]
+    if not topics:
+        raise BadModelOutput("analyse reply has no topics with queries")
+    return topics
 
 
-def analyse(chain, scenario, today):
-    user = f"Today's date: {today}\n\nScenario:\n{scenario}\n\nReturn the JSON object now."
+def flat_queries(topics):
+    return [q for t in topics for q in t["queries"]][:MAX_QUERIES]
+
+
+def build_analyse_prompt(scenario, today, outline):
+    return (f"Today's date: {today}\n\nDocuments you can search:\n{outline}\n\nScenario:\n{scenario}\n\n"
+            "Return the JSON object now.")
+
+
+def analyse(chain, scenario, today, outline=""):
     try:
-        result = chain.call("analyse", ANALYSE_PROMPT, user, ANALYSE_MAX_TOKENS)
+        result = chain.call("analyse", ANALYSE_PROMPT, build_analyse_prompt(scenario, today, outline),
+                            ANALYSE_MAX_TOKENS)
         return read_analysis(result.text)
     except BudgetExceeded as e:
         chain.mark("analyse", "skipped", str(e))
     except (LLMError, BadModelOutput) as e:
         chain.mark("analyse", "fallback", f"{type(e).__name__}: {e}")
-    return [], []
+    return []
 
 
 def verify_citations(corpus, files, citations, counts):
@@ -308,15 +345,16 @@ def describe_reply(result):
     return f"finish_reason={result.finish_reason}, reply starts: {result.text[:300]!r}"
 
 
-def ask_draft(chain, user):
+def ask_draft(chain, user, name="draft", max_tokens=None):
     prompt = user
     for attempt in range(2):
-        result = chain.call("draft", SYSTEM_PROMPT, prompt)
+        result = chain.call("draft", SYSTEM_PROMPT, prompt, max_tokens, name)
         try:
             return parse_json(result.text)
         except BadModelOutput as e:
             if result.finish_reason == "length":
-                limit = chain.models["draft"].limits.max_output_tokens
+                most = chain.models["draft"].limits.max_output_tokens
+                limit = min(max_tokens or most, most)
                 raise BadModelOutput(f"reply was cut off at max_output_tokens={limit}, raise it in the model config "
                                      f"({describe_reply(result)})") from e
             if attempt == 1:
@@ -394,26 +432,106 @@ def pick_top_k(top_k=None):
     return value
 
 
+def pick_mode(mode=None):
+    value = (mode or os.environ.get("PLAN_MODE") or "single").strip()
+    if value not in MODES:
+        raise ConfigError(f"PLAN_MODE must be one of {list(MODES)}, got {value!r}")
+    return value
+
+
+def split_lists(data):
+    return clean_list(data, "plan"), clean_list(data, "not_allowed"), clean_list(data, "open_questions")
+
+
 def draft_lists(chain, prompt):
     try:
-        data = ask_draft(chain, prompt)
-        return clean_list(data, "plan"), clean_list(data, "not_allowed"), clean_list(data, "open_questions")
+        return split_lists(ask_draft(chain, prompt))
     except (BudgetExceeded, LLMError, BadModelOutput) as e:
         e.cost_usd = chain.spent()
         raise
 
 
+def build_topic_prompt(scenario, topic, others, hits, files, today):
+    excerpts = "\n\n".join(describe_hit(h, files) for h in hits)
+    prompt = (f"Today's date: {today}\n\nExcerpts:\n\n{excerpts}\n\nScenario:\n{scenario}\n\n"
+              f"Cover only this topic: {topic}\n")
+    if others:
+        prompt += "Other topics are answered separately, so leave them out: " + "; ".join(others) + "\n"
+    return prompt + "\nReturn the JSON object now."
+
+
+def dedupe(items, key):
+    seen, kept = set(), []
+    for item in items:
+        text = skeleton(str(item.get(key, "")))
+        if text and text in seen:
+            continue
+        seen.add(text)
+        kept.append(item)
+    return kept
+
+
+def merge_drafts(drafts):
+    plan, not_allowed, questions = [], [], []
+    for p, n, q in drafts:
+        plan += p
+        not_allowed += n
+        questions += q
+    return dedupe(plan, "step"), dedupe(not_allowed, "what"), dedupe(questions, "question")
+
+
+def topic_hits(retriever, topic, k, used):
+    hits = retriever.search_many(topic["queries"], k=k, skip=used)
+    used.update(h.chunk_id for h in hits)
+    return hits
+
+
+def skip_rest(chain, topics, start, note):
+    for n in range(start, len(topics) + 1):
+        chain.mark(f"draft {n}", "skipped", note, "draft")
+
+
+def draft_topics(chain, scenario, topics, resources, today, k):
+    drafts, sources, used, first_error = [], [], set(), None
+    names = [t["topic"] for t in topics]
+    for n, topic in enumerate(topics, 1):
+        hits = topic_hits(resources.retriever, topic, k, used)
+        sources += hits
+        others = [name for name in names if name != topic["topic"]]
+        prompt = build_topic_prompt(scenario, topic["topic"], others, hits, resources.files, today)
+        try:
+            drafts.append(split_lists(ask_draft(chain, prompt, f"draft {n}", TOPIC_MAX_TOKENS)))
+        except BudgetExceeded as e:
+            first_error = first_error or e
+            skip_rest(chain, topics, n, str(e))
+            break
+        except (LLMError, BadModelOutput) as e:
+            first_error = first_error or e
+            chain.mark(f"draft {n}", "failed", f"{type(e).__name__}: {e}", "draft")
+    if not drafts:
+        first_error.cost_usd = chain.spent()
+        raise first_error
+    return merge_drafts(drafts), sources
+
+
 def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=None, steps=None, pacer=None,
-             guard=None):
+             guard=None, mode=None):
     started = time.perf_counter()
     today = pick_today(today)
     models = models if isinstance(models, dict) else all_steps(models)
     steps = pick_steps(steps)
     k = pick_top_k(top_k)
+    mode = pick_mode(mode)
     chain = Chain(models, max_cost_usd, pacer, guard)
-    topics, queries = analyse(chain, scenario, today) if "analyse" in steps else ([], [])
-    hits = resources.retriever.search_many([scenario] + queries, k=k)
-    plan, not_allowed, questions = draft_lists(chain, build_prompt(scenario, hits, resources.files, today, topics))
+    topics = analyse(chain, scenario, today, resources.outline) if "analyse" in steps else []
+    if mode == "topics" and topics:
+        (plan, not_allowed, questions), hits = draft_topics(chain, scenario, topics, resources, today,
+                                                            min(k, TOPIC_TOP_K))
+    else:
+        mode = "single"
+        hits = resources.retriever.search_many([scenario] + flat_queries(topics), k=k)
+        names = [t["topic"] for t in topics]
+        plan, not_allowed, questions = draft_lists(chain, build_prompt(scenario, hits, resources.files, today, names))
     counts = {"verified": 0, "fixed": 0, "rejected": 0, "removed": 0}
     plan = verify_items(resources.corpus, resources.files, plan, counts)
     not_allowed = verify_items(resources.corpus, resources.files, not_allowed, counts)
@@ -422,4 +540,4 @@ def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=N
     return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),
                       sum(s["output_tokens"] for s in chain.steps), chain.spent(),
                       int((time.perf_counter() - started) * 1000), models["draft"].id, counts, chain.steps,
-                      topics, queries, [f"{h.doc_id}:{h.page}" for h in hits])
+                      [t["topic"] for t in topics], flat_queries(topics), [f"{h.doc_id}:{h.page}" for h in hits], mode)

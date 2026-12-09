@@ -39,7 +39,8 @@ def step_of(request):
 
 
 def analysis_reply(queries, topics=()):
-    return json.dumps({"topics": list(topics), "queries": list(queries)})
+    names = list(topics) + list(queries)[len(topics):]
+    return json.dumps({"topics": [{"topic": t, "queries": [q]} for t, q in zip(names, queries)]})
 
 
 def verdicts_reply(*supports):

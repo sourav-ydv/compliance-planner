@@ -35,7 +35,7 @@ def clean_env(monkeypatch):
 def test_example_steps_point_at_listed_models():
     models = load_models("config/models.example.yaml")
     steps = load_steps("config/models.example.yaml", models)
-    assert steps == {"analyse": "groq-gpt-oss-20b", "draft": "groq-gpt-oss-120b", "check": "groq-gpt-oss-20b"}
+    assert steps == {"analyse": "groq-gpt-oss-120b", "draft": "groq-gpt-oss-120b", "check": "groq-gpt-oss-20b"}
 
 
 def test_no_steps_section_is_fine(tmp_path):

@@ -4,7 +4,7 @@ import pytest
 
 from app.config import ConfigError
 from app.pipeline import (ANALYSE_PROMPT, CHECK_PROMPT, BudgetExceeded, Resources, apply_verdicts,
-                          build_check_prompt, pick_steps, read_analysis, read_verdicts, run_plan)
+                          build_check_prompt, flat_queries, pick_steps, read_analysis, read_verdicts, run_plan)
 from tests.plan_replies import (DOC_03, DOC_12, GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, analysis_reply, chain_replies,
                                 reply_with, step_of, verdicts_reply)
 
@@ -193,9 +193,16 @@ def test_bad_steps_are_config_errors(value):
 
 
 def test_read_analysis_trims_and_limits():
-    queries = [f"q{n}" for n in range(1, 11)]
-    topics, kept = read_analysis(json.dumps({"topics": [" a ", "", 3], "queries": queries}))
-    assert topics == ["a"] and kept == queries[:8]
+    raw = [{"topic": " a ", "queries": [" q1 ", "q2", "q3"]}, {"topic": "", "queries": ["x"]}, "junk",
+           {"topic": "b", "queries": []}] + [{"topic": f"t{n}", "queries": [f"q{n}"]} for n in range(10)]
+    topics = read_analysis(json.dumps({"topics": raw}))
+    assert topics[0] == {"topic": "a", "queries": ["q1", "q2"]}
+    assert len(topics) == 6 and topics[1]["topic"] == "t0"
+
+
+def test_flat_queries_keeps_order_and_limit():
+    topics = [{"topic": f"t{n}", "queries": [f"a{n}", f"b{n}"]} for n in range(8)]
+    assert flat_queries(topics)[:3] == ["a0", "b0", "a1"] and len(flat_queries(topics)) == 12
 
 
 def test_read_verdicts_ignores_broken_entries():
