@@ -1,3 +1,4 @@
+import re
 import time
 from dataclasses import dataclass
 
@@ -49,17 +50,29 @@ def estimate_tokens(text):
     return max(1, len(text) // 4)
 
 
+TRY_AGAIN = re.compile(r"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)(ms|s)")
+
+
+def read_retry_after(resp):
+    try:
+        return float(resp.headers.get("retry-after"))
+    except (TypeError, ValueError):
+        pass
+    match = TRY_AGAIN.search(resp.text)
+    if not match:
+        return None
+    minutes, amount, unit = match.groups()
+    seconds = float(amount) / 1000 if unit == "ms" else float(amount)
+    return int(minutes or 0) * 60 + seconds
+
+
 def raise_for_status(resp):
     code = resp.status_code
     if code < 400:
         return
     detail = resp.text[:300]
     if code == 429:
-        try:
-            retry_after = float(resp.headers.get("retry-after"))
-        except (TypeError, ValueError):
-            retry_after = None
-        raise LLMRateLimited(f"429 rate limited: {detail}", retry_after)
+        raise LLMRateLimited(f"429 rate limited: {detail}", read_retry_after(resp))
     if code in (401, 403):
         raise LLMAuthError(f"{code} auth error: {detail}")
     if code >= 500:
