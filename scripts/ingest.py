@@ -9,8 +9,10 @@ from docx import Document
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "data" / "documents"
 OUT = ROOT / "data" / "processed"
-WINDOW = 1400
-OVERLAP = 250
+FIXES = ROOT / "data" / "page_fixes.json"
+WINDOW = 800
+OVERLAP = 150
+MAX_FIX_GROWTH = 1.5
 
 
 def normalize(text):
@@ -55,7 +57,18 @@ def windows(text):
     return out
 
 
+def load_fixes():
+    return json.loads(FIXES.read_text(encoding="utf-8")) if FIXES.exists() else {}
+
+
+def chunk_text(text, fix):
+    if fix and len(fix) <= MAX_FIX_GROWTH * len(text) + 200:
+        return fix
+    return text
+
+
 def main():
+    fixes = load_fixes()
     OUT.mkdir(parents=True, exist_ok=True)
     files = sorted(p for p in DOCS.iterdir() if p.suffix.lower() in {".pdf", ".docx"})
     if not files:
@@ -69,7 +82,8 @@ def main():
             for p in pages:
                 n_pages += 1
                 pf.write(json.dumps({"doc_id": doc_id, "file": path.name, **p}, ensure_ascii=False) + "\n")
-                for j, w in enumerate(windows(p["text"])):
+                text = chunk_text(p["text"], fixes.get(f"{doc_id}:{p['page']}"))
+                for j, w in enumerate(windows(text)):
                     chunks.append({"chunk_id": f"{doc_id}-p{p['page']}-{j}", "doc_id": doc_id, "file": path.name, "page": p["page"], "text": w})
     with open(OUT / "chunks.jsonl", "w", encoding="utf-8") as cf:
         for c in chunks:
