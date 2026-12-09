@@ -33,7 +33,11 @@ Done:
 - 20 eval scenarios in `eval/scenarios.jsonl` (plan, not-allowed, unsettled and amended cases), all citations pass `check_quote`. The runner `scripts/run_eval.py` scores accuracy, hallucination rate, unsupported-claim rate, cost and latency, and paces its calls to stay under Groq's token limit.
 - Python client `planner_client` in `client/`: sync and async calls, typed replies, typed errors, retries that honour Retry-After. Installs with `pip install ./client`.
 - First baseline on 3 scenarios with gpt-oss-120b: accuracy 0.36, hallucination rate 0.03 (29 verified, 1 rejected), unsupported-claim rate 0.59, $0.0017 per answer, about 4.4 s.
-- 378 tests pass.
+- Pipeline is now analyse, merged search, draft, check. Each step has its own model, set under `steps:` in the config (`analyse: groq-gpt-oss-20b`, `draft: groq-gpt-oss-120b`, `check: groq-gpt-oss-20b`). Several searches are merged with the registry ranking.
+- `/v1/plan` and the client report usage for each step (`usage.models` has one entry per step).
+- The eval runner paces calls per model and has a `--steps` switch, so each step can be tested on or off.
+- Docker works: `docker compose up` starts the API, and a `mock` profile runs everything without any key. Both checked on my machine with a real call.
+- 443 tests pass.
 
 
 ## Document findings
@@ -53,7 +57,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 
 ## Design decisions
 
-- Pipeline today: retrieve (code), draft (model), verify quotes (code). Planned: add an analyse step before retrieval and a claim-check step after the draft, so the optimizer has more than one model step to choose for.
+- Pipeline: analyse (model) turns the scenario into topics and search queries, retrieve (code) runs several searches and merges them, draft (model) writes the plan, check (model) drops claims whose quote does not support them, and verify (code) checks every quote on its page. The optimizer chooses a model for analyse, draft and check.
 - Retrieval: BM25 plus a registry layer that demotes superseded documents. No embeddings or vector DB unless the eval shows retrieval misses.
 - Citations are checked by code: the quote must appear on the cited page after normalisation. This gives a deterministic hallucination rate. Statuses: ok, wrong_page (fix the page), not_found, too_short, unknown_document.
 - Known limit: skeleton matching (lowercase letters and digits only) could in theory match across word boundaries. The 20-character minimum makes this very unlikely.
@@ -68,18 +72,36 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - If the model's reply is not valid JSON and it stopped because of the length limit, the pipeline does not retry, since the retry would be cut off too and use more of the minute's tokens. Other bad JSON gets one retry.
 - `reasoning_effort` is only sent when the config sets it, so models like Ollama never see an unknown field.
 - `check_quote` proves a quote exists on the page. It does not prove the quote supports the claim next to it. The eval runner has to cover that.
+- The step-to-model mapping lives in the config (`steps:`) and can be overridden per step by an environment variable, so the optimizer only has to write that mapping into `config/selected.yaml`.
+- The mock profile in docker compose uses a fake model server, so a reviewer can run the whole service without any key.
+
+
+## Results so far
+
+Ablation on 3 scenarios with the Groq models. Too small to prove anything, so the 20-scenario run decides.
+
+| Setup | Accuracy | Hallucination rate | Unsupported-claim rate | Cost per answer |
+|---|---|---|---|---|
+| Baseline (one search, 6 excerpts) | 0.36 | 0.03 | 0.59 | $0.0017 |
+| Draft only, 8 excerpts | 0.38 | 0.06 | 0.55 | $0.0021 |
+| Analyse and draft | 0.39 | 0.05 | 0.54 | $0.0024 |
+| Full chain (analyse, draft, check) | 0.39 | 0.10 | 0.63 | $0.0027 |
+
+The differences are within noise. The check step removed 10 claims in the full run, but the unsupported-claim rate did not drop. Report this honestly in the write-up.
 
 
 ## Plan
 
-Deadline: Friday 11 December 2026 (time as in HR's email; a WhatsApp message said 13 December, not confirmed). Aim to submit Thursday night, and no later than Friday morning.
+Deadline: Sunday 13 December 2026 (confirmed in the guidance meeting; the original email said 11 December). Aim to submit on Saturday night 12 December, with Sunday as buffer only.
 
 | Date | Work |
 |---|---|
-| Tue 8 Dec | Done: retrieval, config loader, OpenAI and Anthropic adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix |
-| Wed 9 Dec | Done early on Tue: thread C (eval set, runner, metrics) and thread D (client). Remaining: write-up skeleton, thread H (analyse step before retrieval, claim-check step after the draft, so the optimizer has three model steps) |
-| Thu 10 Dec | Thread E: rate limiter, 25 parallel requests, retries with backoff, timeouts, fallback, cost caps, load test. Thread G in parallel: Docker and `docker compose up`. Then thread F: optimize (`config/selected.yaml`, `reports/optimize.csv`) |
-| Fri 11 Dec | Buffer: README polish, 2-page PDF with the real numbers, final checks, submit |
+| Tue 8 Dec | Done: retrieval, config loader, OpenAI and Anthropic adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix, eval set and runner, client library, analyse and check steps, Docker |
+| Wed 9 Dec | Thread E: rate limiter, retries, fallback, cost caps, 25-parallel load test. Alongside: check whether accuracy of 0.36 to 0.39 is real or a scoring artifact. Start the write-up skeleton |
+| Thu 10 Dec | Thread F: `optimize` with a quality score I trust |
+| Fri 11 Dec | Quality pass on all 20 scenarios, held-out scenarios, document handling fixes |
+| Sat 12 Dec | Write-up PDF, README polish, fresh-clone test, pinned requirements, optional screen recording. Submit at night |
+| Sun 13 Dec | Buffer only |
 
 ## Failure log
 
@@ -93,12 +115,20 @@ Record every wrong or invented answer here with how it was caught and what chang
 - A verified quote was attached to a claim it does not support: the "basket orders" item in not_allowed cites a line that only says API orders count as algo orders. Caught by reading the output. Needs a key-point check in the eval runner, and maybe a cheap claim-support check.
 - Eval baseline accuracy is only 0.36. Answers cover static IP, the undertaking, registration and the six-month audit, but miss things the eval expects (risk management system, 5-year audit trail, 2FA, the 10 OPS value). One search with 6 excerpts cannot cover a broad scenario. Caught by the eval runner. To fix: analyse step that makes several searches.
 - The unsupported-claim rate of 0.59 is probably too high: the word-overlap check flags honest paraphrases as well as real mismatches such as the basket orders item. To check with the judge option once.
+- The model applied "all strategies must run on the broker's servers" (a rule about algo providers and black-box algos) to a broker whose client writes their own Python strategy, and then listed it as a conflict with the static IP undertaking. Caught by reading the answer. To fix: the prompt or check step must say who a rule applies to. Confirm on doc 05 page 15 who that rule covers.
+- Several plan steps and both not-allowed items came back with no citation (for example the capital and margin step). Caught by the unsupported flag. The system marks them as unsupported and does not invent a quote.
+- Eval latency of about 45 s includes waiting for Groq's token limit. A direct call took 8.5 s. Caught by comparing the two. To fix: measure only the time of the model calls.
 
 
 ## Next
 
-1. Thread H: analyse step before retrieval and claim-check step after the draft, each with its own model in the config.
-2. Rerun the eval after thread H and compare with the baseline (0.36 accuracy, 0.59 unsupported).
-3. Thursday: rate limiter that counts tokens per minute, 25 parallel requests, retries, fallback, cost caps, load test; Docker; then optimize.
-4. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-5. Confirm the exact deadline time with HR (11 or 13 December).
+1. Thread E: rate limiter (requests and tokens per minute per model), retries with backoff and jitter, fallback, per-request and total cost caps through environment variables, 25-parallel load test. Add TOTAL_BUDGET_USD and PER_REQUEST_CAP_USD to `.env.example`.
+2. Check whether accuracy of 0.36 to 0.39 is real or a scoring artifact: run the judge on the same 3 scenarios and compare with the keyword check. Fix the scoring if it is too strict. Define quality as accuracy x (1 - hallucination rate) and write it in the README.
+3. Thread F: `optimize` with a budgeted search (cheapest model on every step, upgrade the weakest step, screen on a small sample, cache step outputs, hard spend ledger), writing `config/selected.yaml` and `reports/optimize.csv`. On the free tier, time is the limit, not dollars, so plan long runs.
+4. Make eval latency measure only the model calls, not the wait for the token limit.
+5. Quality pass on all 20 scenarios, plus a few held-out scenarios not used for tuning. Fix the "run on the broker's servers" rule being applied to the wrong actor.
+6. Document handling from the reference guide: mark doc 16 (tracked changes) as uncertain, strip "prior to its substitution" footnote text in docs 13 and 14, never invent the content of documents that are referenced but not provided.
+7. Hygiene: `AS_OF_DATE` setting for the prompt date, pin exact versions in `requirements.txt`, check that the service starts without keys and that `/health` works, fresh-clone test of the README.
+8. 2-page write-up PDF, README polish, optional 5 to 8 minute screen recording.
+9. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
+10. Confirm the exact deadline time on 13 December, ideally in writing from HR.
