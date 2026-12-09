@@ -37,7 +37,11 @@ Done:
 - `/v1/plan` and the client report usage for each step (`usage.models` has one entry per step).
 - The eval runner paces calls per model and has a `--steps` switch, so each step can be tested on or off.
 - Docker works: `docker compose up` starts the API, and a `mock` profile runs everything without any key. Both checked on my machine with a real call.
-- 443 tests pass.
+- Rate limiter per model (requests and tokens per minute, max concurrent), retries with backoff and jitter that honour Retry-After and Groq's "try again in", fallback model per model in the config.
+- Budget ledger: TOTAL_BUDGET_USD for the whole server, PER_REQUEST_CAP_USD per request. GET /v1/usage shows spend and peak rates. Error replies carry the cost already spent.
+- Load test on mock servers (scripts/load_test.py): 25/25 answered within limits, ledger equals the sum of request costs, tight budget never passed (7 answered, 18 clean 402s), fallback answered 25/25 when the draft model only failed.
+- Eval latency now leaves out the pacing wait.
+- 484 tests pass.
 
 
 ## Document findings
@@ -74,6 +78,9 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - `check_quote` proves a quote exists on the page. It does not prove the quote supports the claim next to it. The eval runner has to cover that.
 - The step-to-model mapping lives in the config (`steps:`) and can be overridden per step by an environment variable, so the optimizer only has to write that mapping into `config/selected.yaml`.
 - The mock profile in docker compose uses a fake model server, so a reviewer can run the whole service without any key.
+- Retries: 3 attempts, delay doubles from 1 s with jitter, or Retry-After plus up to 1 s, at most 30 s. Only 429, 5xx, timeouts and connection errors are retried. After that the step uses the model's `fallback`.
+- The ledger reserves the worst case (prompt estimate plus max output tokens, times 1.25) before each call and books the real cost after. If only calls in flight block it, the caller waits; it is refused only when spent plus its worst case is over the total. Safe, but it can leave some budget unused.
+- The eval runner keeps its own pacer and does not use the API limiter, so eval results are not changed by thread E.
 
 
 ## Results so far
@@ -118,17 +125,18 @@ Record every wrong or invented answer here with how it was caught and what chang
 - The model applied "all strategies must run on the broker's servers" (a rule about algo providers and black-box algos) to a broker whose client writes their own Python strategy, and then listed it as a conflict with the static IP undertaking. Caught by reading the answer. To fix: the prompt or check step must say who a rule applies to. Confirm on doc 05 page 15 who that rule covers.
 - Several plan steps and both not-allowed items came back with no citation (for example the capital and margin step). Caught by the unsupported flag. The system marks them as unsupported and does not invent a quote.
 - Eval latency of about 45 s includes waiting for Groq's token limit. A direct call took 8.5 s. Caught by comparing the two. To fix: measure only the time of the model calls.
+- First version of the budget ledger refused 22 of 25 requests under a budget that should fit about 10, because 25 calls in flight each held their worst-case reservation. Caught by the load test (run 2). Fixed: wait for calls in flight to finish and refuse only if spent plus the worst case is over.
+- Ledger total and the sum of per-request costs differed by $0.000009 over 25 requests, because the API rounded each cost to 6 decimals. Caught by the load test. Fixed by rounding to 8 decimals.
+- After adding retries, the API test for a model 429 returned 502: the retry worked and then got the mock's plain-text reply. Caught by pytest. Tests that check the first error now build the app without retries.
 
 
 ## Next
 
-1. Thread E: rate limiter (requests and tokens per minute per model), retries with backoff and jitter, fallback, per-request and total cost caps through environment variables, 25-parallel load test. Add TOTAL_BUDGET_USD and PER_REQUEST_CAP_USD to `.env.example`.
-2. Check whether accuracy of 0.36 to 0.39 is real or a scoring artifact: run the judge on the same 3 scenarios and compare with the keyword check. Fix the scoring if it is too strict. Define quality as accuracy x (1 - hallucination rate) and write it in the README.
-3. Thread F: `optimize` with a budgeted search (cheapest model on every step, upgrade the weakest step, screen on a small sample, cache step outputs, hard spend ledger), writing `config/selected.yaml` and `reports/optimize.csv`. On the free tier, time is the limit, not dollars, so plan long runs.
-4. Make eval latency measure only the model calls, not the wait for the token limit.
-5. Quality pass on all 20 scenarios, plus a few held-out scenarios not used for tuning. Fix the "run on the broker's servers" rule being applied to the wrong actor.
-6. Document handling from the reference guide: mark doc 16 (tracked changes) as uncertain, strip "prior to its substitution" footnote text in docs 13 and 14, never invent the content of documents that are referenced but not provided.
-7. Hygiene: `AS_OF_DATE` setting for the prompt date, pin exact versions in `requirements.txt`, check that the service starts without keys and that `/health` works, fresh-clone test of the README.
-8. 2-page write-up PDF, README polish, optional 5 to 8 minute screen recording.
-9. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-10. Confirm the exact deadline time on 13 December, ideally in writing from HR.
+1. Scoring check before optimize (must finish by Thursday): run the judge on the same 3 scenarios and compare with the keyword check, propose fairer scoring, define quality as accuracy x (1 - hallucination rate) and write it in the README.
+2. Thread F: `optimize` with a budgeted search, writing `config/selected.yaml` and `reports/optimize.csv`, using the quality score from step 1 and the budget ledger for its spend cap.
+3. Quality pass on all 20 scenarios, plus held-out scenarios. Fix the "run on the broker's servers" rule being applied to the wrong actor.
+4. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
+5. Hygiene: AS_OF_DATE setting, pinned requirements, start without keys and /health, fresh-clone test of the README.
+6. 2-page write-up PDF (use the load test numbers), README polish, optional screen recording.
+7. Check the model names and prices in config/models.example.yaml against the provider pricing pages.
+8. Confirm the exact deadline time on 13 December, ideally in writing from HR.
