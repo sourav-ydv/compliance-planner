@@ -10,7 +10,7 @@ from app.config import ConfigError
 from app.budget import BudgetLedger
 from app.evaluate import (POINT_MODES, Judge, ModelPacers, format_summary, load_scenarios, run_eval, select_scenarios,
                           summarize, write_answers, write_csv, write_summary_csv)
-from app.pipeline import Resources, pick_steps, pick_today, pick_top_k
+from app.pipeline import MODES, Resources, pick_mode, pick_steps, pick_today, pick_top_k
 from app.retry import MAX_ATTEMPTS
 
 
@@ -23,6 +23,7 @@ def parse_args(argv):
     ap.add_argument("--ids")
     ap.add_argument("--top-k", type=int)
     ap.add_argument("--steps")
+    ap.add_argument("--mode", choices=MODES)
     ap.add_argument("--delay-s", type=float, default=0.0)
     ap.add_argument("--tokens-per-minute", type=int)
     ap.add_argument("--judge")
@@ -56,8 +57,9 @@ def describe_models(models, steps):
     return " ".join(f"{step}={models[step].id}" for step in steps)
 
 
-def report_name(models, steps):
-    return f"eval_{models['draft'].id}_{'-'.join(steps)}.csv"
+def report_name(models, steps, mode="single"):
+    suffix = "_topics" if mode == "topics" else ""
+    return f"eval_{models['draft'].id}_{'-'.join(steps)}{suffix}.csv"
 
 
 def side_paths(path):
@@ -76,6 +78,7 @@ def main(argv=None, resources=None):
     try:
         models = pick_models(args.model, args.models_file)
         steps = pick_steps(args.steps)
+        mode = pick_mode(args.mode)
         scenarios = select_scenarios(load_scenarios(args.scenarios), pick_ids(args.ids), args.limit)
         top_k = pick_top_k(args.top_k)
         today = pick_today(args.today)
@@ -88,11 +91,11 @@ def main(argv=None, resources=None):
         return 1
     tpm = "from config" if args.tokens_per_minute is None else (args.tokens_per_minute or "off")
     print(f"steps: {describe_models(models, steps)} scenarios={len(scenarios)} top_k={top_k} "
-          f"tokens_per_minute={tpm} judge={args.judge or 'off'} points={args.points} today={today}")
+          f"tokens_per_minute={tpm} judge={args.judge or 'off'} points={args.points} mode={mode} today={today}")
     rows = run_eval(scenarios, models, resources or Resources.load(), pacer=pacer, today=today, top_k=top_k,
                     delay_s=args.delay_s, judge=judge, progress=print_row, steps=steps, points=args.points,
-                    point_judge=point_judge)
-    path = write_csv(rows, args.out or ROOT / "reports" / report_name(models, steps))
+                    point_judge=point_judge, mode=mode)
+    path = write_csv(rows, args.out or ROOT / "reports" / report_name(models, steps, mode))
     answers_path, summary_path = side_paths(path)
     summary = summarize(rows)
     write_answers(rows, answers_path)

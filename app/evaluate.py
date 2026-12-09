@@ -8,9 +8,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from app.budget import BudgetExceeded
+from app.guard import Guard
 from app.llm import LLMError, build_adapter, estimate_tokens
-from app.pipeline import all_steps, claim_text, pick_steps, pick_today, pick_top_k, run_plan
-from app.retry import with_retries
+from app.pipeline import all_steps, claim_text, pick_mode, pick_steps, pick_today, pick_top_k, run_plan
+from app.retry import MAX_ATTEMPTS, with_retries
 
 SUPPORT_THRESHOLD = 0.2
 TOP_WORDS = 2
@@ -319,14 +320,15 @@ class ModelPacers:
 def answer_record(result):
     return {"plan": result.plan, "not_allowed": result.not_allowed, "open_questions": result.open_questions,
             "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd,
-            "topics": result.topics, "queries": result.queries, "sources": result.sources}
+            "topics": result.topics, "queries": result.queries, "sources": result.sources, "mode": result.mode}
 
 
 def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points="keyword",
-            point_judge=None):
+            point_judge=None, mode=None, guard=None):
     waited_before = getattr(pacer, "waited_s", 0.0)
     try:
-        result = run_plan(scenario["scenario"], models, resources, today=today, top_k=top_k, steps=steps, pacer=pacer)
+        result = run_plan(scenario["scenario"], models, resources, today=today, top_k=top_k, steps=steps, pacer=pacer,
+                          guard=guard, mode=mode)
     except Exception as e:
         return error_row(scenario, e)
     waited_ms = int((getattr(pacer, "waited_s", 0.0) - waited_before) * 1000)
@@ -337,7 +339,8 @@ def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, ju
 
 
 def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, delay_s=0.0, judge=None,
-             sleep=time.sleep, progress=None, steps=None, points="keyword", point_judge=None):
+             sleep=time.sleep, progress=None, steps=None, points="keyword", point_judge=None, mode=None,
+             attempts=MAX_ATTEMPTS):
     if points != "keyword" and point_judge is None:
         raise ValueError(f"points={points} needs a judge model")
     models = models if isinstance(models, dict) else all_steps(models)
@@ -346,11 +349,14 @@ def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, d
     top_k = pick_top_k(top_k)
     steps = pick_steps(steps)
     today = pick_today(today)
+    mode = pick_mode(mode)
+    guard = Guard(attempts=attempts, sleep=sleep)
     rows = []
     for n, scenario in enumerate(scenarios):
         if n and delay_s:
             sleep(delay_s)
-        row = run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points, point_judge)
+        row = run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points, point_judge,
+                      mode, guard)
         rows.append(row)
         if progress:
             progress(row)

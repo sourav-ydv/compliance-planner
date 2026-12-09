@@ -70,11 +70,11 @@ def test_unknown_model_is_reported(tmp_path, mock_llm, resources, capsys):
 
 def test_model_errors_become_rows(tmp_path, mock_llm, resources, capsys):
     mock_llm.reply = reply_with(GOOD_PLAN)
-    mock_llm.faults = [{"status": 429, "retry_after": 1}]
+    mock_llm.faults = [{"status": 401}]
     code, out = run(tmp_path, mock_llm, resources, "--limit", "2", "--steps", "draft")
     rows = read_rows(out)
     assert code == 0
-    assert rows[0]["error"].startswith("LLMRateLimited") and rows[1]["error"] == ""
+    assert rows[0]["error"].startswith("LLMAuthError") and rows[1]["error"] == ""
     assert "ERROR ex1_broker_client_python" in capsys.readouterr().out
 
 
@@ -154,3 +154,9 @@ def test_today_is_printed(tmp_path, mock_llm, resources, capsys):
     mock_llm.reply = reply_with(GOOD_PLAN)
     run(tmp_path, mock_llm, resources, "--limit", "1", "--steps", "draft")
     assert "today=2026-12-08" in capsys.readouterr().out
+
+
+def test_report_name_marks_topics_mode(make_cfg):
+    models = {"draft": make_cfg(id="big")}
+    assert report_name(models, ("analyse", "draft"), "topics") == "eval_big_analyse-draft_topics.csv"
+    assert report_name(models, ("draft",), "single") == "eval_big_draft.csv"

@@ -221,11 +221,36 @@ def test_run_eval_scores_each_scenario(mock_llm, make_cfg, resources):
 
 def test_run_eval_records_errors_and_continues(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN)
-    mock_llm.faults = [{"status": 500}]
+    mock_llm.faults = [{"status": 500}] * 3
     rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:2], make_cfg(), resources, today="2026-12-08",
-                    steps="draft")
+                    steps="draft", sleep=lambda s: None)
     assert rows[0]["error"].startswith("LLMServerError") and rows[0]["accuracy"] == 0.0
     assert rows[1]["error"] == ""
+
+
+def test_run_eval_retries_server_errors(mock_llm, make_cfg, resources):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    mock_llm.faults = [{"status": 500}, {"status": 503}]
+    waits = []
+    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:1], make_cfg(), resources, today="2026-12-08",
+                    steps="draft", sleep=waits.append)
+    assert rows[0]["error"] == "" and len(mock_llm.requests) == 3 and len(waits) == 2
+
+
+def test_run_eval_retries_connection_errors(mock_llm, make_cfg, resources):
+    mock_llm.stop()
+    waits = []
+    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:1], make_cfg(), resources, today="2026-12-08",
+                    steps="draft", sleep=waits.append)
+    assert rows[0]["error"].startswith("LLMConnectionError") and len(waits) == 2
+
+
+def test_run_eval_can_turn_retries_off(mock_llm, make_cfg, resources):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    mock_llm.faults = [{"status": 500}]
+    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:1], make_cfg(), resources, today="2026-12-08",
+                    steps="draft", attempts=1)
+    assert rows[0]["error"].startswith("LLMServerError") and len(mock_llm.requests) == 1
 
 
 def test_run_eval_records_bad_json_as_error(mock_llm, make_cfg, resources):
