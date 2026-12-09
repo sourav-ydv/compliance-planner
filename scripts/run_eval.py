@@ -7,9 +7,11 @@ sys.path.insert(0, str(ROOT))
 
 from app.api import pick_model, pick_models
 from app.config import ConfigError
-from app.evaluate import (Judge, ModelPacers, format_summary, load_scenarios, run_eval, select_scenarios, summarize,
-                          write_csv)
+from app.budget import BudgetLedger
+from app.evaluate import (POINT_MODES, Judge, ModelPacers, format_summary, load_scenarios, run_eval, select_scenarios,
+                          summarize, write_answers, write_csv, write_summary_csv)
 from app.pipeline import Resources, pick_steps, pick_top_k
+from app.retry import MAX_ATTEMPTS
 
 
 def parse_args(argv):
@@ -24,6 +26,9 @@ def parse_args(argv):
     ap.add_argument("--delay-s", type=float, default=0.0)
     ap.add_argument("--tokens-per-minute", type=int)
     ap.add_argument("--judge")
+    ap.add_argument("--points", choices=POINT_MODES, default="keyword")
+    ap.add_argument("--points-judge")
+    ap.add_argument("--max-judge-usd", type=float)
     ap.add_argument("--today")
     ap.add_argument("--out")
     return ap.parse_args(argv)
@@ -33,10 +38,18 @@ def pick_ids(text):
     return [i.strip() for i in text.split(",") if i.strip()] if text else None
 
 
-def make_judge(args, pacer):
-    if not args.judge:
+def make_judge(model_id, args, pacer, ledger):
+    if not model_id:
         return None
-    return Judge(pick_model(args.judge, args.models_file), pacer)
+    return Judge(pick_model(model_id, args.models_file), pacer, ledger, MAX_ATTEMPTS)
+
+
+def make_point_judge(args, pacer, ledger):
+    if args.points == "keyword":
+        return None
+    if not args.points_judge:
+        raise ValueError(f"--points {args.points} needs --points-judge MODEL")
+    return make_judge(args.points_judge, args, pacer, ledger)
 
 
 def describe_models(models, steps):
@@ -45,6 +58,12 @@ def describe_models(models, steps):
 
 def report_name(models, steps):
     return f"eval_{models['draft'].id}_{'-'.join(steps)}.csv"
+
+
+def side_paths(path):
+    path = Path(path)
+    answers = path.with_name("answers_" + path.stem.removeprefix("eval_") + ".json")
+    return answers, path.with_name(path.stem + "_summary.csv")
 
 
 def print_row(row):
@@ -60,19 +79,28 @@ def main(argv=None, resources=None):
         scenarios = select_scenarios(load_scenarios(args.scenarios), pick_ids(args.ids), args.limit)
         top_k = pick_top_k(args.top_k)
         pacer = ModelPacers(args.tokens_per_minute)
-        judge = make_judge(args, pacer)
+        ledger = BudgetLedger(args.max_judge_usd) if args.max_judge_usd else None
+        judge = make_judge(args.judge, args, pacer, ledger)
+        point_judge = make_point_judge(args, pacer, ledger)
     except (ConfigError, ValueError, OSError) as e:
         print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
     tpm = "from config" if args.tokens_per_minute is None else (args.tokens_per_minute or "off")
     print(f"steps: {describe_models(models, steps)} scenarios={len(scenarios)} top_k={top_k} "
-          f"tokens_per_minute={tpm} judge={args.judge or 'off'}")
+          f"tokens_per_minute={tpm} judge={args.judge or 'off'} points={args.points}")
     rows = run_eval(scenarios, models, resources or Resources.load(), pacer=pacer, today=args.today, top_k=top_k,
-                    delay_s=args.delay_s, judge=judge, progress=print_row, steps=steps)
+                    delay_s=args.delay_s, judge=judge, progress=print_row, steps=steps, points=args.points,
+                    point_judge=point_judge)
     path = write_csv(rows, args.out or ROOT / "reports" / report_name(models, steps))
-    print(format_summary(summarize(rows), rows))
+    answers_path, summary_path = side_paths(path)
+    summary = summarize(rows)
+    write_answers(rows, answers_path)
+    write_summary_csv(summary, summary_path)
+    print(format_summary(summary, rows))
     print(f"pacing waits: {pacer.waited_s:.1f}s in total, not counted in latency")
     print(f"wrote {path}")
+    print(f"wrote {summary_path}")
+    print(f"wrote {answers_path}")
     return 0
 
 

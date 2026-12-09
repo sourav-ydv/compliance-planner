@@ -1,10 +1,11 @@
 import csv
+import json
 
 import pytest
 import yaml
 
 from app.pipeline import Resources
-from scripts.run_eval import main, pick_ids, report_name
+from scripts.run_eval import main, pick_ids, report_name, side_paths
 from tests.plan_replies import GOOD_NOT_ALLOWED, GOOD_PLAN, reply_with
 
 
@@ -110,3 +111,35 @@ def test_full_chain_is_the_default(tmp_path, mock_llm, resources, capsys):
 def test_bad_steps_option_is_reported(tmp_path, mock_llm, resources, capsys):
     code, _ = run(tmp_path, mock_llm, resources, "--steps", "analyse")
     assert code == 1 and "steps must include draft" in capsys.readouterr().err
+
+
+def test_answers_and_summary_files_are_written(tmp_path, mock_llm, resources, capsys):
+    mock_llm.reply = reply_with(GOOD_PLAN)
+    code, out = run(tmp_path, mock_llm, resources, "--limit", "1", "--steps", "draft")
+    answers = json.loads((tmp_path / "answers_eval.json").read_text(encoding="utf-8"))
+    summary = read_rows(tmp_path / "eval_summary.csv")[0]
+    assert code == 0 and answers[0]["id"] == "ex1_broker_client_python" and answers[0]["answer"]["plan"]
+    assert float(summary["quality"]) <= float(summary["accuracy"])
+    assert "quality=" in capsys.readouterr().out and "quality" in read_rows(out)[0]
+
+
+def test_side_paths_follow_the_report_name(tmp_path):
+    answers, summary = side_paths(tmp_path / "eval_big_draft.csv")
+    assert answers.name == "answers_big_draft.json" and summary.name == "eval_big_draft_summary.csv"
+
+
+def test_points_judge_mode_needs_a_judge_model(tmp_path, mock_llm, resources, capsys):
+    code, _ = run(tmp_path, mock_llm, resources, "--points", "either")
+    assert code == 1 and "--points-judge" in capsys.readouterr().err
+
+
+def test_points_either_uses_the_judge_model(tmp_path, mock_llm, resources, capsys):
+    def reply(request):
+        return "yes" if "You grade an answer" in json.dumps(request["body"]["messages"]) else reply_with(GOOD_PLAN)
+
+    mock_llm.reply = reply
+    code, out = run(tmp_path, mock_llm, resources, "--limit", "1", "--steps", "draft", "--points", "either",
+                    "--points-judge", "mock")
+    row = read_rows(out)[0]
+    assert code == 0 and "points=either" in capsys.readouterr().out
+    assert float(row["accuracy"]) == 1.0 and float(row["judge_cost_usd"]) > 0
