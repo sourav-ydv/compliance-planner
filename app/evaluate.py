@@ -224,6 +224,7 @@ class ModelPacers:
         self.clock = clock
         self.sleep = sleep
         self.pacers = {}
+        self.waited_s = 0.0
 
     def pacer(self, cfg):
         if cfg.id not in self.pacers:
@@ -232,17 +233,22 @@ class ModelPacers:
         return self.pacers[cfg.id]
 
     def wait_for(self, cfg, tokens):
-        return self.pacer(cfg).wait_for(tokens)
+        waited = self.pacer(cfg).wait_for(tokens)
+        self.waited_s += waited
+        return waited
 
     def record(self, cfg, tokens):
         self.pacer(cfg).record(tokens)
 
 
 def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge):
+    waited_before = getattr(pacer, "waited_s", 0.0)
     try:
         result = run_plan(scenario["scenario"], models, resources, today=today, top_k=top_k, steps=steps, pacer=pacer)
     except Exception as e:
         return error_row(scenario, e)
+    waited_ms = int((getattr(pacer, "waited_s", 0.0) - waited_before) * 1000)
+    result.latency_ms = max(0, result.latency_ms - waited_ms)
     return score_result(scenario, result, weights, judge)
 
 

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from app.evaluate import (Judge, ModelPacers, TokenPacer, answer_text, category_checks, check_claims, has_keyword, load_scenarios,
+from app.evaluate import (Judge, ModelPacers, TokenPacer, answer_text, run_one, category_checks, check_claims, has_keyword, load_scenarios,
                           missed_points, normalize, percentile, quote_supports, run_eval, score_result,
                           select_scenarios, summarize, word_weights, write_csv)
 from app.config import Limits
@@ -348,3 +348,29 @@ def test_judge_shares_the_model_pacers(mock_llm, make_cfg, resources):
     judge = Judge(make_cfg(id="judge"), pacer)
     run_eval([scenario()], make_cfg(), resources, pacer=pacer, today="2026-12-08", judge=judge, steps="draft")
     assert set(pacer.pacers) == {"m1", "judge"}
+
+
+def test_model_pacers_add_up_waiting_time(make_cfg):
+    clock = FakeClock()
+    pacers = ModelPacers(1000, clock=clock, sleep=clock.sleep)
+    cfg = make_cfg()
+    pacers.record(cfg, 900)
+    pacers.wait_for(cfg, 900)
+    assert pacers.waited_s == 60
+
+
+def test_latency_leaves_out_pacing_waits(monkeypatch, resources):
+    class WaitingPacer:
+        waited_s = 0.0
+
+    pacer = WaitingPacer()
+
+    def slow_plan(*args, **kwargs):
+        pacer.waited_s += 40.0
+        return PlanResult([], [], [], 10, 10, 0.001, 48000, "m1",
+                          {"verified": 0, "fixed": 0, "rejected": 0, "removed": 0})
+
+    monkeypatch.setattr("app.evaluate.run_plan", slow_plan)
+    scenario = {"id": "s1", "scenario": SCENARIO, "key_points": [{"point": "static ip", "keywords": ["static ip"]}]}
+    row = run_one(scenario, {}, resources, word_weights(resources.corpus), pacer, "2026-12-09", 8, ("draft",), None)
+    assert row["latency_ms"] == 8000

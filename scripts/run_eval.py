@@ -71,6 +71,7 @@ def main(argv=None, resources=None):
                     delay_s=args.delay_s, judge=judge, progress=print_row, steps=steps)
     path = write_csv(rows, args.out or ROOT / "reports" / report_name(models, steps))
     print(format_summary(summarize(rows), rows))
+    print(f"pacing waits: {pacer.waited_s:.1f}s in total, not counted in latency")
     print(f"wrote {path}")
     return 0
 
