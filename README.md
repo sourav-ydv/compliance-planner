@@ -255,3 +255,25 @@ Load test (mock models, no key needed, about 3 minutes):
     python scripts/load_test.py
 
 It sends 25 parallel requests three times: normal limits, a tight total budget, and a draft model that only returns 429s, timeouts and 500s. My run: 25 of 25 answered within limits, the ledger matched the sum of request costs exactly, the tight budget was never passed (7 answered, 18 got a clean 402), and the fallback model answered all 25 in the third run.
+## Checking the scoring
+
+The eval checks each key point with keywords. That is fast and free, but it can miss an answer that says the same thing in other words, and it can pass an answer that only uses a common word like "registered".
+
+Every eval run now also saves the full answers to `reports/answers_<model>_<steps>.json`, so I can score them again without asking the model again.
+
+    python scripts\run_eval.py --model groq-gpt-oss-120b --limit 3 --steps draft
+    python scripts\compare_scoring.py --answers reports\answers_groq-gpt-oss-120b_draft.json --judge groq-gpt-oss-20b
+
+`compare_scoring.py` asks a small judge model, for each key point, "does the answer cover this point, yes or no", and prints a table of keyword result vs judge result, how often they disagree, and the accuracy under each method. Judge calls are paced, retried, capped by `--max-judge-usd` (default 0.05) and their cost is shown on its own.
+
+The eval can also use the judge with `--points`:
+
+- `keyword` (default): keywords only. Free and repeatable.
+- `either`: a keyword hit counts. On a miss the judge decides. Fewer judge calls.
+- `judge`: the judge decides every point, and keywords are used only if the judge call fails. Most honest, most calls.
+
+### Quality
+
+    quality = accuracy x (1 - hallucination_rate)
+
+One number that is high only when the answer covers the key points and its quotes are real. An answer with good coverage but invented quotes gets pulled down. The eval prints it next to accuracy, writes it per scenario in the CSV, and writes the totals to `reports/eval_<model>_<steps>_summary.csv`. The optimizer tries to get the highest quality within the budget.
