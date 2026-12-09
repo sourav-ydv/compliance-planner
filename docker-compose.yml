@@ -9,6 +9,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       PLAN_MODEL: ${PLAN_MODEL:-groq-gpt-oss-120b}
       PLAN_MODELS_FILE: ${PLAN_MODELS_FILE:-config/models.example.yaml}
+      TOTAL_BUDGET_USD: ${TOTAL_BUDGET_USD:-}
+      PER_REQUEST_CAP_USD: ${PER_REQUEST_CAP_USD:-}
     volumes:
       - ./config:/app/config:ro
     healthcheck:
