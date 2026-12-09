@@ -103,8 +103,13 @@ def test_search_many_merges_lists_without_duplicates():
     chunks = [chunk("11", "static ip address", 1), chunk("11", "audit trail five years", 2),
               chunk("11", "static ip and audit trail", 3)]
     hits = Retriever(chunks, REGISTRY).search_many(["static ip", "audit trail"], k=5)
-    assert [h.page for h in hits][0] == 3
     assert sorted(h.page for h in hits) == [1, 2, 3]
+
+
+def test_search_many_takes_turns_between_queries():
+    chunks = [chunk("11", f"static ip rule {i}", i) for i in range(1, 5)] + [chunk("08", "audit trail", 1)]
+    hits = Retriever(chunks, REGISTRY).search_many(["static ip", "audit trail"], k=2)
+    assert {h.doc_id for h in hits} == {"11", "08"}
 
 
 def test_search_many_keeps_per_document_cap():

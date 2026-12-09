@@ -11,6 +11,7 @@ K1 = 1.5
 B = 0.75
 STATUS_FACTOR = {"in_force": 1.0, "partly_amended": 0.9, "superseded": 0.3}
 CHANGING_RELATIONS = {"amends", "replaces", "supplements"}
+MAX_PER_DOC = 5
 STOPWORDS = set("a an and are as at be by for from has have in is it of on or that the to was were will with".split())
 
 
@@ -68,7 +69,7 @@ class Retriever:
                 score += self.idf(word) * n * (K1 + 1) / (n + K1 * (1 - B + B * length / self.avg_len))
         return score
 
-    def search(self, query, k=8, max_per_doc=4):
+    def search(self, query, k=8, max_per_doc=MAX_PER_DOC):
         words = tokenize(query)
         scored = []
         for i, chunk in enumerate(self.chunks):
@@ -90,20 +91,19 @@ class Retriever:
                 break
         return hits
 
-    def search_many(self, queries, k=8, max_per_doc=4, rrf_k=60):
-        fused = {}
-        for query in queries:
-            for rank, hit in enumerate(self.search(query, k=k * 3, max_per_doc=max_per_doc)):
-                score, _ = fused.get(hit.chunk_id, (0.0, hit))
-                fused[hit.chunk_id] = (score + 1 / (rrf_k + rank + 1), hit)
-        ranked = sorted(fused.values(), key=lambda pair: -pair[0])
-        hits = []
-        per_doc = Counter()
-        for score, hit in ranked:
-            if per_doc[hit.doc_id] >= max_per_doc:
-                continue
-            per_doc[hit.doc_id] += 1
-            hits.append(hit)
-            if len(hits) == k:
-                break
+    def search_many(self, queries, k=8, max_per_doc=MAX_PER_DOC):
+        lists = [self.search(q, k=k, max_per_doc=max_per_doc) for q in queries]
+        hits, seen, per_doc = [], set(), Counter()
+        for rank in range(k):
+            for results in lists:
+                if rank >= len(results):
+                    continue
+                hit = results[rank]
+                if hit.chunk_id in seen or per_doc[hit.doc_id] >= max_per_doc:
+                    continue
+                seen.add(hit.chunk_id)
+                per_doc[hit.doc_id] += 1
+                hits.append(hit)
+                if len(hits) == k:
+                    return hits
         return hits
