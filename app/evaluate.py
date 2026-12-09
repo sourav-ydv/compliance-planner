@@ -4,12 +4,14 @@ import math
 import re
 import time
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
+from app.budget import BudgetExceeded
 from app.llm import LLMError, build_adapter, estimate_tokens
 from app.pipeline import all_steps, claim_text, pick_steps, pick_top_k, run_plan
+from app.retry import with_retries
 
 SUPPORT_THRESHOLD = 0.2
 TOP_WORDS = 2
@@ -18,9 +20,13 @@ WINDOW_S = 60.0
 JUDGE_PROMPT = """You check citations. You get a claim and a quote from a regulation.
 Answer yes if the quote, on its own, states or directly backs the claim. Answer no if the quote is about something else
 or only shares some words with the claim. Reply with one word: yes or no."""
+POINT_PROMPT = """You grade an answer about Indian algo trading rules. You get one expected point and the answer.
+Answer yes if the answer states the main fact of the point, in any words. Answer no if it is missing or wrong.
+Reply with one word: yes or no."""
+POINT_MODES = ("keyword", "judge", "either")
 CSV_FIELDS = ["id", "category", "error", "accuracy", "points_hit", "points_total", "missed_points", "failed_checks",
               "verified", "fixed", "rejected", "removed", "claims", "unsupported_claims", "flagged_citations",
-              "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens", "step_status"]
+              "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens", "step_status"]
 
 
 def load_scenarios(path):
@@ -46,15 +52,35 @@ def has_keyword(text, keyword):
     return any(normalize(alt).rstrip() in text for alt in keyword.split("|"))
 
 
-def answer_text(result):
+def answer_parts(result):
     parts = [f"{i.get('step', '')} {i.get('why', '')}" for i in result.plan]
     parts += [f"{i.get('what', '')} {i.get('alternative', '')}" for i in result.not_allowed]
     parts += [f"{i.get('question', '')} {i.get('why_unclear', '')}" for i in result.open_questions]
-    return normalize(" ".join(parts))
+    return parts
 
 
-def missed_points(scenario, text):
-    return [p["point"] for p in scenario["key_points"] if not all(has_keyword(text, k) for k in p["keywords"])]
+def answer_text(result):
+    return normalize(" ".join(answer_parts(result)))
+
+
+def readable_answer(result):
+    return "\n".join(f"- {p.strip()}" for p in answer_parts(result) if p.strip())
+
+
+def keyword_hit(point, text):
+    return all(has_keyword(text, k) for k in point["keywords"])
+
+
+def point_hit(point, text, readable, mode="keyword", judge=None):
+    keyword = keyword_hit(point, text)
+    if mode == "keyword" or (mode == "either" and keyword):
+        return keyword
+    verdict = judge.covers(point["point"], readable)
+    return keyword if verdict is None else verdict
+
+
+def missed_points(scenario, text, readable="", mode="keyword", judge=None):
+    return [p["point"] for p in scenario["key_points"] if not point_hit(p, text, readable, mode, judge)]
 
 
 def cited_documents(result):
@@ -115,28 +141,54 @@ def quote_supports(claim, quote, weights):
 
 
 class Judge:
-    def __init__(self, cfg, pacer=None):
+    def __init__(self, cfg, pacer=None, ledger=None, attempts=1, sleep=time.sleep):
         self.cfg = replace(cfg, limits=replace(cfg.limits, max_output_tokens=JUDGE_MAX_TOKENS))
         self.pacer = pacer
+        self.ledger = ledger
+        self.attempts = attempts
+        self.sleep = sleep
         self.cost_usd = 0.0
+        self.calls = 0
         self.errors = 0
+        self.skipped = 0
 
     def supports(self, claim, quote):
-        user = f"Claim: {claim}\nQuote: {quote}"
-        if self.pacer:
-            self.pacer.wait_for(self.cfg, estimate_tokens(JUDGE_PROMPT + user) + JUDGE_MAX_TOKENS)
-        adapter = build_adapter(self.cfg)
+        return self.ask(JUDGE_PROMPT, f"Claim: {claim}\nQuote: {quote}")
+
+    def covers(self, point, answer):
+        return self.ask(POINT_PROMPT, f"Point: {point}\nAnswer:\n{answer}")
+
+    def ask(self, system, user):
+        prompt_tokens = estimate_tokens(system + user)
+        tokens = prompt_tokens + JUDGE_MAX_TOKENS
         try:
-            result = adapter.complete(JUDGE_PROMPT, user)
+            reserved = self.ledger.reserve(self.cfg.cost(prompt_tokens, JUDGE_MAX_TOKENS)) if self.ledger else 0.0
+        except BudgetExceeded:
+            self.skipped += 1
+            return None
+        try:
+            result = with_retries(lambda: self.call(system, user, tokens), self.attempts, self.sleep)
         except LLMError:
             self.errors += 1
+            if self.ledger:
+                self.ledger.release(reserved)
             return None
+        if self.ledger:
+            self.ledger.settle(reserved, result.cost_usd)
+        self.calls += 1
+        self.cost_usd += result.cost_usd
+        return result.text.strip().lower().startswith("yes")
+
+    def call(self, system, user, tokens):
+        if self.pacer:
+            self.pacer.wait_for(self.cfg, tokens)
+        adapter = build_adapter(self.cfg)
+        try:
+            return adapter.complete(system, user)
         finally:
             adapter.close()
             if self.pacer:
-                self.pacer.record(self.cfg, estimate_tokens(JUDGE_PROMPT + user) + JUDGE_MAX_TOKENS)
-        self.cost_usd += result.cost_usd
-        return result.text.strip().lower().startswith("yes")
+                self.pacer.record(self.cfg, tokens)
 
 
 def citation_supports(claim, quote, weights, judge=None):
@@ -162,22 +214,45 @@ def check_claims(result, weights, judge=None):
     return claims, unsupported, flagged
 
 
-def score_result(scenario, result, weights, judge=None):
-    missed = missed_points(scenario, answer_text(result))
+def judges_cost(*judges):
+    seen = []
+    for j in judges:
+        if j and j not in seen:
+            seen.append(j)
+    return sum(j.cost_usd for j in seen)
+
+
+def scenario_accuracy(scenario, result, points_hit):
+    checks = category_checks(scenario, result)
+    passed = points_hit + sum(checks.values())
+    return round(passed / (len(scenario["key_points"]) + len(checks)), 4)
+
+
+def quality(accuracy, hallucination_rate):
+    return round(accuracy * (1 - hallucination_rate), 4)
+
+
+def row_hallucination(counts):
+    produced = counts["verified"] + counts["fixed"] + counts["rejected"]
+    return counts["rejected"] / produced if produced else 0.0
+
+
+def score_result(scenario, result, weights, judge=None, points="keyword", point_judge=None):
+    judge_before = judges_cost(judge, point_judge)
+    missed = missed_points(scenario, answer_text(result), readable_answer(result), points, point_judge)
     checks = category_checks(scenario, result)
     failed = [name for name, ok in checks.items() if not ok]
-    total = len(scenario["key_points"]) + len(checks)
-    passed = len(scenario["key_points"]) - len(missed) + len(checks) - len(failed)
-    judge_before = judge.cost_usd if judge else 0.0
+    accuracy = scenario_accuracy(scenario, result, len(scenario["key_points"]) - len(missed))
     claims, unsupported, flagged = check_claims(result, weights, judge)
     counts = result.citation_counts
     return {"id": scenario["id"], "category": scenario.get("category", ""), "error": "",
-            "accuracy": round(passed / total, 4), "points_hit": len(scenario["key_points"]) - len(missed),
+            "accuracy": accuracy, "points_hit": len(scenario["key_points"]) - len(missed),
             "points_total": len(scenario["key_points"]), "missed_points": missed, "failed_checks": failed,
             "verified": counts["verified"], "fixed": counts["fixed"], "rejected": counts["rejected"],
             "removed": counts.get("removed", 0),
             "claims": claims, "unsupported_claims": unsupported, "flagged_citations": flagged,
-            "cost_usd": result.cost_usd, "judge_cost_usd": (judge.cost_usd if judge else 0.0) - judge_before,
+            "quality": quality(accuracy, row_hallucination(counts)),
+            "cost_usd": result.cost_usd, "judge_cost_usd": judges_cost(judge, point_judge) - judge_before,
             "latency_ms": result.latency_ms, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
             "step_status": step_status(result.steps)}
 
@@ -190,7 +265,8 @@ def error_row(scenario, error):
     row = {name: 0 for name in CSV_FIELDS}
     row.update({"id": scenario["id"], "category": scenario.get("category", ""), "accuracy": 0.0,
                 "error": f"{type(error).__name__}: {str(error)[:200]}", "points_total": len(scenario["key_points"]),
-                "missed_points": [], "failed_checks": [], "flagged_citations": [], "step_status": ""})
+                "missed_points": [], "failed_checks": [], "flagged_citations": [], "step_status": "",
+                "answer": None})
     return row
 
 
@@ -241,7 +317,13 @@ class ModelPacers:
         self.pacer(cfg).record(tokens)
 
 
-def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge):
+def answer_record(result):
+    return {"plan": result.plan, "not_allowed": result.not_allowed, "open_questions": result.open_questions,
+            "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd}
+
+
+def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points="keyword",
+            point_judge=None):
     waited_before = getattr(pacer, "waited_s", 0.0)
     try:
         result = run_plan(scenario["scenario"], models, resources, today=today, top_k=top_k, steps=steps, pacer=pacer)
@@ -249,11 +331,15 @@ def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, ju
         return error_row(scenario, e)
     waited_ms = int((getattr(pacer, "waited_s", 0.0) - waited_before) * 1000)
     result.latency_ms = max(0, result.latency_ms - waited_ms)
-    return score_result(scenario, result, weights, judge)
+    row = score_result(scenario, result, weights, judge, points, point_judge)
+    row["answer"] = answer_record(result)
+    return row
 
 
 def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, delay_s=0.0, judge=None,
-             sleep=time.sleep, progress=None, steps=None):
+             sleep=time.sleep, progress=None, steps=None, points="keyword", point_judge=None):
+    if points != "keyword" and point_judge is None:
+        raise ValueError(f"points={points} needs a judge model")
     models = models if isinstance(models, dict) else all_steps(models)
     pacer = pacer or ModelPacers(0)
     weights = word_weights(resources.corpus)
@@ -264,7 +350,7 @@ def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, d
     for n, scenario in enumerate(scenarios):
         if n and delay_s:
             sleep(delay_s)
-        row = run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge)
+        row = run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points, point_judge)
         rows.append(row)
         if progress:
             progress(row)
@@ -287,9 +373,11 @@ def summarize(rows):
     produced = sum(r["verified"] + r["fixed"] + r["rejected"] for r in ok)
     latencies = [r["latency_ms"] for r in ok]
     cost = sum(r["cost_usd"] for r in rows)
+    accuracy = share(sum(r["accuracy"] for r in rows), len(rows))
+    hallucination_rate = share(sum(r["rejected"] for r in ok), produced)
     return {"scenarios": len(rows), "errors": len(rows) - len(ok),
-            "accuracy": share(sum(r["accuracy"] for r in rows), len(rows)),
-            "hallucination_rate": share(sum(r["rejected"] for r in ok), produced),
+            "accuracy": accuracy, "hallucination_rate": hallucination_rate,
+            "quality": quality(accuracy, hallucination_rate),
             "verified": sum(r["verified"] for r in ok), "fixed": sum(r["fixed"] for r in ok),
             "rejected": sum(r["rejected"] for r in ok), "removed": sum(r.get("removed", 0) for r in ok),
             "unsupported_claim_rate": share(sum(r["unsupported_claims"] for r in ok), sum(r["claims"] for r in ok)),
@@ -318,9 +406,42 @@ def write_csv(rows, path):
     return path
 
 
+def write_summary_csv(summary, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(summary))
+        writer.writeheader()
+        writer.writerow(summary)
+    return path
+
+
+def write_answers(rows, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    answers = [{"id": r["id"], "error": r["error"], "answer": r.get("answer")} for r in rows]
+    path.write_text(json.dumps(answers, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+@dataclass
+class SavedAnswer:
+    plan: list
+    not_allowed: list
+    open_questions: list
+    citation_counts: dict
+
+
+def load_answers(path):
+    with open(path, encoding="utf-8") as f:
+        saved = json.load(f)
+    return {a["id"]: SavedAnswer(a["answer"]["plan"], a["answer"]["not_allowed"], a["answer"]["open_questions"],
+                                 a["answer"]["citation_counts"]) for a in saved if a.get("answer")}
+
+
 def format_summary(summary, rows):
     lines = [f"scenarios={summary['scenarios']} errors={summary['errors']}",
-             f"accuracy={summary['accuracy']:.2f}",
+             f"accuracy={summary['accuracy']:.2f} quality={summary['quality']:.2f}",
              f"hallucination_rate={summary['hallucination_rate']:.2f} (verified={summary['verified']} "
              f"fixed={summary['fixed']} rejected={summary['rejected']})",
              f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f} removed_by_check={summary['removed']}",
