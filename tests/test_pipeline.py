@@ -6,6 +6,7 @@ from app.config import ConfigError
 from app.llm import LLMRateLimited, estimate_tokens
 from app.pipeline import (DEFAULT_TOP_K, SYSTEM_PROMPT, BadModelOutput, BudgetExceeded, Resources, build_prompt,
                           parse_json, pick_today, pick_top_k, run_plan)
+from app.verify import check_quote
 from tests.plan_replies import (DOC_03, GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, STATIC_IP_QUOTE,
                                 citation, reply_with)
 
@@ -55,8 +56,9 @@ def test_prompt_marks_superseded_document_with_changed_by(resources):
 def test_happy_path_keeps_verified_citations(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED)
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.citation_counts == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 0}
-    assert result.plan[0]["citations"][0]["document"] == DOC_03
+    assert result.citation_counts == {"verified": 2, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 0}
+    cited = result.plan[0]["citations"][0]
+    assert check_quote(resources.corpus, cited["document"], cited["page"], cited["quote"]).ok
     assert result.plan[0]["unsupported"] is False
     assert result.open_questions[0]["question"]
     assert result.input_tokens > 0 and result.cost_usd > 0
@@ -73,21 +75,30 @@ def test_invented_quote_is_rejected(mock_llm, make_cfg, resources):
     invented = citation(DOC_03, 2, "brokers may give a static IP to any retail client without an undertaking")
     mock_llm.reply = reply_with([invented], GOOD_NOT_ALLOWED)
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.citation_counts == {"verified": 1, "fixed": 0, "rejected": 1, "removed": 0}
+    assert result.citation_counts == {"verified": 1, "fixed": 0, "repaired": 0, "rejected": 1, "removed": 0}
     assert result.plan[0]["citations"] == []
     assert result.plan[0]["unsupported"] is True
 
 
-def test_unknown_document_is_rejected(mock_llm, make_cfg, resources):
-    mock_llm.reply = reply_with([citation("99_Fake.pdf", 1, STATIC_IP_QUOTE)])
+def test_unknown_document_with_invented_quote_is_rejected(mock_llm, make_cfg, resources):
+    mock_llm.reply = reply_with([citation("99_Fake.pdf", 1, "every client gets a free static IP from the exchange")])
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
     assert result.citation_counts["rejected"] == 1
+
+
+def test_unknown_document_with_real_excerpt_quote_is_repaired(mock_llm, make_cfg, resources):
+    mock_llm.reply = reply_with([citation("99_Fake.pdf", 1, STATIC_IP_QUOTE)])
+    result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+    assert result.citation_counts["repaired"] == 1
+    assert result.citation_counts["rejected"] == 0
+    cited = result.plan[0]["citations"][0]
+    assert check_quote(resources.corpus, cited["document"], cited["page"], cited["quote"]).ok
 
 
 def test_wrong_page_is_fixed(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with([citation(DOC_03, 5, STATIC_IP_QUOTE)])
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.citation_counts == {"verified": 0, "fixed": 1, "rejected": 0, "removed": 0}
+    assert result.citation_counts == {"verified": 0, "fixed": 1, "repaired": 0, "rejected": 0, "removed": 0}
     assert result.plan[0]["citations"][0]["page"] == 2
 
 

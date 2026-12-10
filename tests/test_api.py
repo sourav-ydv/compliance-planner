@@ -45,7 +45,7 @@ def test_happy_path_shape(client, mock_llm):
         ("analyse", "m1", "ok"), ("draft 1", "m1", "ok"), ("check", "m1", "ok")]
     assert usage["input_tokens"] == sum(m["input_tokens"] for m in usage["models"])
     assert usage["cost_usd"] == pytest.approx(sum(m["cost_usd"] for m in usage["models"]), abs=1e-5)
-    assert data["citation_counts"] == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 0}
+    assert data["citation_counts"] == {"verified": 2, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 0}
 
 
 def test_missing_scenario_is_422(client):

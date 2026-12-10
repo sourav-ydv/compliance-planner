@@ -39,7 +39,7 @@ def test_full_chain_calls_three_steps_in_order(mock_llm, make_cfg, resources):
     assert steps_seen(mock_llm) == ["analyse", "draft", "check"]
     assert [s["status"] for s in result.steps] == ["ok", "ok", "ok"]
     assert result.queries == [OPS_QUERY] and result.topics == ["registration threshold"]
-    assert result.citation_counts == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 0}
+    assert result.citation_counts == {"verified": 2, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 0}
 
 
 def test_analyse_queries_reach_the_threshold_page(mock_llm, make_cfg, resources):
@@ -87,7 +87,7 @@ def test_check_removes_citation_that_does_not_support_claim(mock_llm, make_cfg, 
     assert result.plan[0]["citations"] and result.plan[0]["unsupported"] is False
     assert result.not_allowed[0]["citations"] == [] and result.not_allowed[0]["unsupported"] is True
     assert result.not_allowed[0]["what"]
-    assert result.citation_counts == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 1}
+    assert result.citation_counts == {"verified": 2, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 1}
 
 
 def test_check_sees_claims_and_quotes_but_no_excerpts(mock_llm, make_cfg, resources):

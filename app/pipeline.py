@@ -10,6 +10,7 @@ from app.corpus import Corpus
 from app.guard import Guard
 from app.llm import LLMError, build_adapter, estimate_tokens
 from app.outline import build_outline
+from app.quotefix import repair_quote
 from app.retrieve import Retriever
 from app.retry import with_retries
 from app.textnorm import skeleton
@@ -58,8 +59,10 @@ and keep the items of the same actor next to each other.
 Put what the scenario wants but the documents forbid in not_allowed, with the nearest compliant alternative.
 If the excerpts do not settle a point, put it in open_questions instead of guessing.
 If you are given topics to cover, cover each one in plan, not_allowed or open_questions.
-Every item in plan and not_allowed needs citations. A citation has the document name exactly as given, the page number,
-and a quote copied word for word from that page, under 25 words. Never write a quote you cannot see in the excerpts.
+Every item in plan and not_allowed needs citations. Take the document name and page number from the header of the
+excerpt the quote comes from. Copy the quote character for character from that one excerpt: 6 to 25 words of one
+sentence, no "...", no joined sentences, no changed or corrected words. Never write a quote you cannot see in the
+excerpts.
 Keep each step and each why to one short sentence so that every item fits.
 Reply with one JSON object and nothing else, in this shape:
 {"plan": [{"step": "", "why": "", "citations": [{"document": "", "page": 1, "quote": ""}]}],
@@ -314,29 +317,56 @@ def analyse(chain, scenario, today, outline=""):
     return []
 
 
-def verify_citations(corpus, files, citations, counts):
-    kept = []
+def as_page(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def checked_citation(corpus, files, citation, hits):
+    page = as_page(citation.get("page"))
+    quote = citation.get("quote", "")
+    if not isinstance(quote, str):
+        return "rejected", None
+    result = check_quote(corpus, citation.get("document", ""), page, quote) if page is not None else None
+    if result and result.status == "ok":
+        return "verified", {"document": files[result.doc_id], "page": result.page, "quote": quote}
+    if result and result.status == "wrong_page":
+        return "fixed", {"document": files[result.doc_id], "page": result.found_page, "quote": quote}
+    repaired = repair_quote(quote, hits)
+    if repaired:
+        hit, text = repaired
+        if check_quote(corpus, files[hit.doc_id], hit.page, text).ok:
+            return "repaired", {"document": files[hit.doc_id], "page": hit.page, "quote": text}
+    return "rejected", None
+
+
+def verify_citations(corpus, files, citations, counts, hits=()):
+    kept, seen = [], set()
     if not isinstance(citations, list):
         return kept
     for c in citations:
-        if not isinstance(c, dict) or not isinstance(c.get("page"), int):
+        if not isinstance(c, dict):
             counts["rejected"] += 1
             continue
-        result = check_quote(corpus, c.get("document", ""), c["page"], c.get("quote", ""))
-        if result.status == "ok":
-            counts["verified"] += 1
-            kept.append({"document": files[result.doc_id], "page": result.page, "quote": c["quote"]})
-        elif result.status == "wrong_page":
-            counts["fixed"] += 1
-            kept.append({"document": files[result.doc_id], "page": result.found_page, "quote": c["quote"]})
-        else:
-            counts["rejected"] += 1
+        status, citation = checked_citation(corpus, files, c, hits)
+        if citation:
+            key = (citation["document"], citation["page"], skeleton(citation["quote"]))
+            if key in seen:
+                continue
+            seen.add(key)
+            kept.append(citation)
+        counts[status] += 1
     return kept
 
 
-def verify_items(corpus, files, items, counts):
+def verify_items(corpus, files, items, counts, hits=()):
     for item in items:
-        item["citations"] = verify_citations(corpus, files, item.get("citations"), counts)
+        item["citations"] = verify_citations(corpus, files, item.get("citations"), counts, hits)
         item["unsupported"] = not item["citations"]
     return items
 
@@ -532,9 +562,9 @@ def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=N
         hits = resources.retriever.search_many([scenario] + flat_queries(topics), k=k)
         names = [t["topic"] for t in topics]
         plan, not_allowed, questions = draft_lists(chain, build_prompt(scenario, hits, resources.files, today, names))
-    counts = {"verified": 0, "fixed": 0, "rejected": 0, "removed": 0}
-    plan = verify_items(resources.corpus, resources.files, plan, counts)
-    not_allowed = verify_items(resources.corpus, resources.files, not_allowed, counts)
+    counts = {"verified": 0, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 0}
+    plan = verify_items(resources.corpus, resources.files, plan, counts, hits)
+    not_allowed = verify_items(resources.corpus, resources.files, not_allowed, counts, hits)
     if "check" in steps:
         counts["removed"] = check_support(chain, plan + not_allowed, today)
     return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),
