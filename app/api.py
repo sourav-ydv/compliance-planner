@@ -3,7 +3,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import ROOT, STEP_NAMES, ConfigError, MissingApiKey, load_env_file, load_models, load_steps
@@ -13,6 +14,7 @@ from app.guard import Guard
 from app.pipeline import BadModelOutput, BudgetExceeded, Resources, all_steps, run_plan
 
 DEFAULT_MODEL = "groq-gpt-oss-120b"
+STATIC = Path(__file__).parent / "static"
 
 
 class PlanRequest(BaseModel):
@@ -83,6 +85,7 @@ def model_catalog(models, from_file):
 
 def create_app(cfg=None, resources=None, guard=None):
     app = FastAPI(title="Compliance Planner")
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     state = {"models": cfg, "resources": resources, "guard": guard}
 
     def load_state():
@@ -150,6 +153,10 @@ def create_app(cfg=None, resources=None, guard=None):
             "usage": build_usage(result),
             "citation_counts": result.citation_counts,
         }
+
+    @app.get("/", include_in_schema=False)
+    def home():
+        return FileResponse(STATIC / "index.html")
 
     @app.get("/health")
     def health():
