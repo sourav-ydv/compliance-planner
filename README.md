@@ -42,7 +42,7 @@ Every quote in an answer is checked against the text of the cited page (`app/ver
     python scripts/ingest.py
     pytest -q
 
-Expected: `633 passed` in about 2 to 3 minutes. No key and no internet are needed, every model call goes to the mock server.
+Expected: `742 passed` in about 2 to 3 minutes. No key and no internet are needed, every model call goes to the mock server.
 
 ## Searching the documents
 
@@ -441,3 +441,54 @@ python scripts\quote_repair_demo.py
 It sends 8 made-up citations (exact, one word dropped, wrong document, page as text, too short, "not" added, two sentences joined, invented) through the pipeline on the fake model server. Old check: 7 of 8 rejected. New check: 3 of 8 rejected (the "not", joined and invented ones), and 0 citations in the answer fail `check_quote`.
 
 `reports\optimize.csv` now also has `repaired` and `rejected` columns for each candidate.
+
+## Web page
+
+The API also serves a small web page at http://localhost:8000/ (or http://localhost:8001/ for the Docker mock profile). It is three plain files in `app/static/` (`index.html`, `style.css`, `app.js`) with no framework, no build step and nothing loaded from the internet, so it works offline.
+
+Type a scenario or click one of the three examples (taken from `eval/scenarios.jsonl`), then press Make plan or Ctrl+Enter. The page calls `POST /v1/plan` and shows:
+
+- the plan steps, each with its quotes (document and page under each quote)
+- what is not allowed, with the alternative
+- open questions
+- usage: cost, time, tokens, citation counts and one row per model call
+
+Max cost is optional and is sent as `max_cost_usd`. Copy as JSON copies the raw reply.
+
+Errors show a short title and what to do: a missing key names the variable to set, 402 says to raise the max cost, 429 says how long to wait, and a dead server says to start it. Model text is always shown with `textContent`, never as HTML.
+
+Run it locally:
+
+```
+uvicorn app.api:app --port 8000
+```
+
+then open http://localhost:8000/ in a browser.
+
+## Held-out eval set
+
+`eval/heldout.jsonl` has 10 extra scenarios (ids start with `hx_`) that I wrote after the pipeline was built and never tuned against. They use other topics and other documents than the 20 dev scenarios: client API terms (Annexure 9), pre-trade risk checks, electronic contract notes, internet trading, DMA, research analyst trading and fee rules, the September 2025 corrigendum to the algo provider undertaking, and the 2026 NNF circular's audit rule for ASPs.
+
+| Category | Count |
+|---|---|
+| plan | 4 |
+| not_allowed | 2 |
+| unsettled | 2 |
+| amended | 2 |
+
+Every expected quote passes `check_quote` (`pytest tests\test_heldout.py`).
+
+Run it the same way as the dev set, with `--scenarios` and an `--out` name so the dev report is not overwritten. One topics-mode answer uses about 20,000 tokens on gpt-oss-120b, so 10 scenarios is about Groq's free daily limit. I run it in two halves on different days:
+
+```powershell
+python scripts\run_eval.py --scenarios eval\heldout.jsonl --ids hx_pl_client_api_terms,hx_pl_algo_pretrade_checks,hx_pl_electronic_contract_notes,hx_pl_internet_trading,hx_na_dma_cross_trades --out reports\eval_heldout_part1.csv
+python scripts\run_eval.py --scenarios eval\heldout.jsonl --ids hx_na_ra_trading_own_reco,hx_un_generic_algo_registration,hx_un_ra_advance_fee,hx_am_algo_provider_undertaking,hx_am_asp_periodic_audit --out reports\eval_heldout_part2.csv
+```
+
+Retrieval recall without any model:
+
+```powershell
+python scripts\retrieval_recall.py --scenarios eval\heldout.jsonl --point-pages eval\heldout_point_pages.json
+```
+
+Scenario-only recall is 0.58 on the held-out set and 0.50 on the dev set (top_k 12).
