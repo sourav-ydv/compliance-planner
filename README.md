@@ -387,3 +387,4 @@ Run it outside Docker, because Docker mounts `config` read-only.
 
 My result (Groq free, 120b and 20b, 6 scenarios, budget $1, spent My result: ___.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got 0.74 at My result: ___.0096 per answer. That is below the 0.8 target, so selected.yaml says met_min_quality is false. No free model reached 0.8, and 6 scenarios is a small sample.
 
+
