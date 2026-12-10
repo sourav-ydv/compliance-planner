@@ -15,6 +15,10 @@ class ConfigError(Exception):
     pass
 
 
+class MissingApiKey(ConfigError):
+    pass
+
+
 @dataclass(frozen=True)
 class Limits:
     requests_per_minute: int = 30
@@ -42,7 +46,7 @@ class ModelConfig:
             return ""
         key = os.environ.get(self.api_key_env, "").strip()
         if not key:
-            raise ConfigError(f"model '{self.id}': environment variable {self.api_key_env} is not set")
+            raise MissingApiKey(f"model '{self.id}': environment variable {self.api_key_env} is not set")
         return key
 
     def cost(self, input_tokens, output_tokens):

@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.config import ROOT, STEP_NAMES, ConfigError, load_env_file, load_models, load_steps
+from app.config import ROOT, STEP_NAMES, ConfigError, MissingApiKey, load_env_file, load_models, load_steps
 from app.llm import LLMAuthError, LLMError, LLMRateLimited, LLMTimeout
 from app.budget import request_cap
 from app.guard import Guard
@@ -32,7 +32,11 @@ def spent(exc):
 
 
 def models_path(path=None):
-    return Path(path or os.environ.get("PLAN_MODELS_FILE") or ROOT / "config" / "models.yaml")
+    chosen = path or os.environ.get("PLAN_MODELS_FILE")
+    if chosen:
+        return Path(chosen)
+    own = ROOT / "config" / "models.yaml"
+    return own if own.exists() else ROOT / "config" / "models.example.yaml"
 
 
 def selected_path(path=None):
@@ -123,6 +127,10 @@ def create_app(cfg=None, resources=None, guard=None):
     async def bad_output(request: Request, exc: BadModelOutput):
         return error_response(502, "bad_model_output", str(exc), spent(exc))
 
+    @app.exception_handler(MissingApiKey)
+    async def missing_key(request: Request, exc: MissingApiKey):
+        return error_response(503, "missing_api_key", f"{exc}. Set it in .env or the environment and restart.")
+
     @app.exception_handler(ConfigError)
     async def bad_config(request: Request, exc: ConfigError):
         return error_response(500, "config_error", str(exc))
@@ -142,6 +150,10 @@ def create_app(cfg=None, resources=None, guard=None):
             "usage": build_usage(result),
             "citation_counts": result.citation_counts,
         }
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
 
     @app.get("/v1/usage")
     def usage():
