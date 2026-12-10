@@ -1,0 +1,15 @@
+steps:
+  analyse: groq-gpt-oss-120b
+  draft: groq-gpt-oss-120b
+  check: groq-gpt-oss-120b
+optimize:
+  date: '2026-12-10'
+  mode: topics
+  min_quality: 0.8
+  met_min_quality: false
+  stage: full
+  scenarios: 6
+  quality: 0.7423
+  accuracy: 0.8063
+  hallucination_rate: 0.0794
+  cost_per_answer_usd: 0.009626

@@ -1,0 +1,4 @@
+candidate,analyse,draft,check,stage,scenarios,errors,accuracy,hallucination_rate,quality,cost_per_answer_usd,latency_p50_ms,latency_p95_ms,spent_usd,outcome,reason
+analyse=groq-gpt-oss-20b draft=groq-gpt-oss-20b check=groq-gpt-oss-20b,groq-gpt-oss-20b,groq-gpt-oss-20b,groq-gpt-oss-20b,screen,2,0,0.2715,0.0435,0.2597,0.004685,20672,27649,0.014709,dropped,quality 0.26 below the screen floor 0.65
+analyse=groq-gpt-oss-120b draft=groq-gpt-oss-120b check=groq-gpt-oss-120b,groq-gpt-oss-120b,groq-gpt-oss-120b,groq-gpt-oss-120b,screen,2,0,0.5857,0.0588,0.5513,0.010595,31454,35271,0.024992,kept,"no candidate reached the screen floor, kept the best one"
+analyse=groq-gpt-oss-120b draft=groq-gpt-oss-120b check=groq-gpt-oss-120b,groq-gpt-oss-120b,groq-gpt-oss-120b,groq-gpt-oss-120b,full,6,0,0.8063,0.0794,0.7423,0.009626,35271,60913,0.03877,chosen,"no candidate reached quality 0.8, picked the best quality"
