@@ -76,7 +76,6 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Citations are checked by code: the quote must appear on the cited page after normalisation. This gives a deterministic hallucination rate. Statuses: ok, wrong_page (fix the page), not_found, too_short, unknown_document.
 - Known limit: skeleton matching (lowercase letters and digits only) could in theory match across word boundaries. The 20-character minimum makes this very unlikely.
 - A mock LLM server in the repo speaks both OpenAI and Anthropic formats and can inject 429s, timeouts and latency, so load, retry and budget tests cost nothing.
-- Optimizer: cache each step's output so changing one step only re-runs later steps, screen each model per step on a small stratified subset, run successive halving on survivors, enforce a hard spend ledger, write every trial to `reports/optimize.csv`.
 - Adapters never retry. Retries, backoff and fallback live in one separate place so they can be tested on their own.
 - The config stores only the name of the environment variable that holds a key. Prices are real list prices even for free models, so cost numbers mean something.
 - Errors from the HTTP library are turned into our own error types in one function (connect problems, timeouts, rate limits, server errors, bad replies).
@@ -84,7 +83,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - If the model's reply is not valid JSON and it stopped because of the length limit, the pipeline does not retry, since the retry would be cut off too. Other bad JSON gets one retry.
 - `reasoning_effort` is only sent when the config sets it, so models like Ollama never see an unknown field.
 - `check_quote` proves a quote exists on the page. It does not prove the quote supports the claim next to it. The eval runner has to cover that.
-- The step-to-model mapping lives in the config (`steps:`) and can be overridden per step by an environment variable, so the optimizer only has to write that mapping into `config/selected.yaml`.
+- The step-to-model mapping lives in the config (`steps:`). `config/selected.yaml` has the same shape and wins over it, so the optimizer only has to write that mapping.
 - The mock profile in docker compose uses a fake model server, so a reviewer can run the whole service without any key.
 - Retries: 3 attempts, delay doubles from 1 s with jitter, or Retry-After plus up to 1 s, at most 30 s. Only 429, 5xx, timeouts and connection errors are retried. After that the step uses the model's `fallback`.
 - The ledger reserves the worst case (prompt estimate plus max output tokens, times 1.25) before each call and books the real cost after. If only calls in flight block it, the caller waits; it is refused only when spent plus its worst case is over the total. Safe, but it can leave some budget unused.
@@ -100,7 +99,6 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Topics mode becomes the default (decided 9 Dec after the 3-scenario run: judge 0.50 vs 0.37, hallucination 0.02). It costs about 4 times as much ($0.008 per answer) and is slow on the free tier, but the gain is clear. Changed in the code on 10 Dec.
 - When two documents or paragraphs disagree and neither is clearly newer, the draft prompt says to put the point in open_questions and name both.
 - Real numbers use the 120b judge. The 20b judge was too harsh on the same answers (0.35 vs 0.50).
-
 - Optimize searches in stages instead of every combination. 6 models and 3 steps would be 216 combinations, each run on 20 scenarios. Screening uses one scenario per category so a small set still covers plan, not-allowed, unsettled and amended cases. The floor for the screen is min quality minus 0.15 because 4 scenarios are noisy. Mixes only pair each better model with the cheapest kept model (my first version paired every two models and tried 15 mixes for 6 models; now at most 5). Full runs go cheapest first and stop at the first winner, so expensive models are only paid for when the cheap ones fail.
 - Selection uses answer cost per scenario (from list prices). The budget check for a full run uses money spent per answer including judge calls, times 1.25.
 - `selected.yaml` keeps only `steps:` for the code, plus an `optimize:` block for people (quality, cost, date, met_min_quality). The loader ignores the extra block.
