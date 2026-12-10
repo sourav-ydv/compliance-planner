@@ -61,7 +61,10 @@ Done:
 - Optimize shows the real error for every failed scenario: one progress line per scenario, `reports/optimize_errors.csv`, and `tokens` and `failed_scenarios` columns in `reports/optimize.csv`. A run with errors gets outcome `errors`, is never picked over a clean run, and never overwrites a valid `config/selected.yaml`. Failed scenarios are retried in the full stage.
 - Retries skip a 429 that says "per day" and any 429 that asks to wait more than 30 s. A daily-limit error stops the topic loop and the optimize search.
 - The eval pacer and the API rate limiter now book the tokens a call really used instead of prompt + max output. A 429 books nothing. Topic calls no longer queue at 2 per minute when they use about 2,500 tokens each.
-- 633 tests pass.
+- Web page at `GET /`: `app/static/index.html`, `style.css`, `app.js`, served by FastAPI (`StaticFiles` on `/static`, `FileResponse` for `/`). Shows plan, not allowed, open questions with quotes, usage per step, readable errors (402, 422, 429, 502, 503 missing key, 504, no connection), optional max cost, Copy as JSON, Ctrl+Enter. No framework, no CDN, model text only through `textContent`.
+- Docker mock profile fixed: `api-mock` sets `PLAN_SELECTED_FILE: none`, because the committed `config/selected.yaml` names Groq models the mock config does not have.
+- Held-out eval set `eval/heldout.jsonl`: 10 new scenarios (4 plan, 2 not-allowed, 2 unsettled, 2 amended), ids start with `hx_`, written from documents and topics the dev set barely uses (docs 07, 08, 11 sections 5 and 13, 14, 15, 16). Every quote passes `check_quote`. `eval/heldout_point_pages.json` maps each key point to its pages for `retrieval_recall.py`. `tests/test_heldout.py` checks schema, mix, ids, in-force documents and every quote.
+- 742 tests pass.
 
 
 ## Document findings
@@ -79,6 +82,10 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Open question, not settled: doc 11 page 42 (in force), para 8.3.2.2(3) reads "would require registration" for orders below the threshold tagged as algos by the client with a generic algo ID. Para 8.3.2.2(2) of the same doc and the repaired doc 03 page 3 say "wouldn't". The text layer and the OCR both say "would", so it is not an extraction error. Neither is clearly newer, so the draft prompt puts this in open_questions and names both.
 - Some phrases in the PDFs are images, not text (for example doc 03 page 6, "on brokers' cloud"). OCR output is in `page_fixes.json`; it has some noise on docs 09 and 10.
 - Doc 14 supersedes doc 13 for the research analyst scenario.
+- Doc 15 (RA master circular) contradicts itself on advance fees: para 1.9(f) on page 14 allows up to one year (from the April 2025 relaxation circular), while the MITC on page 60 says "presently it is one quarter". Used as held-out scenario hx_un_ra_advance_fee.
+- Doc 11 (30 Apr 2026) para 13.6 requires empanelled ASPs to do an annual system, cyber and VAPT audit. Doc 10 (superseded) asked only for an annual system audit. Used as hx_am_asp_periodic_audit.
+- Doc 08 also rewrites undertaking paras 8, 9, 13 and 41 (algo providers only reach NSE through broker APIs; interim payments capped at 3-year average algo revenue) and deletes the brokerage-display declaration from the auditor certificate. Used as hx_am_algo_provider_undertaking.
+- Doc 16 says two-factor login for internet trading "may be implemented", so it is advisory there, not a rule.
 
 ## Design decisions
 
@@ -118,6 +125,9 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Hallucination rate = rejected / (verified + fixed + repaired + rejected).
 - Retrying only helps when the wait is short. Daily limits and waits over 30 s fail at once with the provider's message, so a run does not spend minutes on retries that cannot work.
 - Before a call the pacer still checks prompt estimate + max output against the per-minute limit (Groq may count max_tokens when it admits a request). After the call it books what was really used.
+- The held-out set is for an honest final number. It was written after the pipeline and prompts were done and it is not used for tuning or by optimize. If I change a prompt because of a held-out miss, that scenario stops being held out and I say so.
+- Held-out topics were picked on purpose away from the dev set (no static IP, OPS or empanelment basics), so a good score cannot come from prompts shaped by the dev scenarios.
+- `run_eval.py` already had `--scenarios`, so no code change was needed. Always pass `--out` for held-out runs, because the default report name does not include the scenario file and would overwrite the dev report.
 
 
 ## Results so far
@@ -184,6 +194,8 @@ Optimize run (Groq free, 10 Dec, models 120b and 20b, screen 2 scenarios, full r
 
 Chosen: 120b on all steps. It does not meet min quality 0.8 (`met_min_quality: false` in `config/selected.yaml`). Spent $0.0785 of the $1 cap, no calls refused. The shortfall is hallucination, not accuracy: quality = 0.81 x 0.92. Six scenarios is a small sample.
 
+Held-out set (10 scenarios): not run on Groq yet. Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
+
 
 ## Plan
 
@@ -231,14 +243,17 @@ Record every wrong or invented answer here with how it was caught and what chang
 - README compared `reports\answers_groq-gpt-oss-120b_draft.json`, but in topics mode (the default) the file ends in `_topics`, so the command pointed at a file that is never written. Caught by checking every README command against the scripts. Fixed in the README (`--mode single` in the example).
 - Optimize rerun on 10 Dec (120b only, 6 scenarios) printed quality 0.27 with errors=3 and took about 45 minutes. The screen on 2 scenarios had been fine (0.46). The cause was not visible because optimize only printed a count. Most likely cause, from the code and the numbers: Groq's free tier gives each model 200,000 tokens per day, one topics-mode answer on the 120b uses about 20,000 tokens, and the morning optimize run had already used about 130,000 on the same model. The 429 said "tokens per day" with a wait of many minutes, but the retry code capped the wait at 30 s and tried 3 times per call, for analyse and each of 6 topic calls, so each failing scenario wasted about 6 minutes before it was scored 0. Caught by the errors=3 line and by reproducing it on the mock server (old code: 240 s of retry and pacing waits for one scenario, new code: 0 s and the real message). Changed: per-scenario error lines and an errors CSV, no retry for daily limits or long waits, errored runs never chosen and never written over a valid selected.yaml, pacer books real tokens. Confirm with the next run: `reports/optimize_errors.csv` shows the exact message.
 
+- The Docker mock profile returned 500 `config_error` after `config/selected.yaml` was committed: the mock API loaded it and found `groq-gpt-oss-120b`, which is not in `config/models.mock.yaml`. Caught while testing the web page against the mock setup. Fixed by pointing `PLAN_SELECTED_FILE` at a file that does not exist (`none`) in the `api-mock` service.
+- The max cost box on the web page used `step="0.001"`, so the browser silently refused to submit 0.00001 (not a multiple of the step) and nothing happened. Caught by the headless browser test of the 402 case. Fixed with `step="any"`.
+
 
 ## Next
 
 1. Rerun optimize with quote repair (120b only, 6 scenarios) once Groq's 24-hour token window has cleared (Fri morning), without running other 120b evals that day; then update the result in README, NOTES and the [[...]] numbers in `docs/writeup.md`, and rebuild the PDF.
 2. Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
 3. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
-4. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
-5. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14.
-6. Frontend: one plain HTML page served by the API.
+4. Fix the "run on the broker's servers" rule being applied to the wrong actor.
+5. Run the held-out set on Groq in two halves on different days (`--out` names in the README), with the 120b judge, and fill in its result.
+6. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14.
 7. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
 8. Final: fresh clone on my own Windows machine, submit the repo link and `docs/writeup.pdf`.
