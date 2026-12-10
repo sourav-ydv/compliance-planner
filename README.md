@@ -2,7 +2,7 @@
 
 Turns a business scenario about algorithmic trading in India into a compliance plan, backed by citations from SEBI and NSE documents.
 
-Status: work in progress. Sections are added as each part gets built.
+Status: all parts of the assignment are built. Write-up: `docs/writeup.pdf`.
 
 ## Setup
 
@@ -10,7 +10,9 @@ Python 3.11 or newer.
 
     py -3.11 -m venv .venv
     .\.venv\Scripts\Activate.ps1
-    pip install -r requirements.txt
+    pip install -r requirements.txt -r requirements-dev.txt
+
+`requirements.txt` pins the exact versions I tested with (direct dependencies only). A fresh clone works with no key: `python scripts/ingest.py`, `pytest -q`, then `uvicorn app.api:app` and open http://localhost:8000/health.
 
 ## Preparing the documents
 
@@ -38,7 +40,9 @@ Every quote in an answer is checked against the text of the cited page (`app/ver
 
     pip install -r requirements-dev.txt
     python scripts/ingest.py
-    pytest
+    pytest -q
+
+Expected: `618 passed` in about 2 to 3 minutes. No key and no internet are needed, every model call goes to the mock server.
 
 ## Searching the documents
 
@@ -46,7 +50,7 @@ Every quote in an answer is checked against the text of the cited page (`app/ver
 
 ## Model configuration
 
-Models are listed in a YAML file. Copy `config/models.example.yaml` to `config/models.yaml`. Each model has `id`, `api` (`openai` for Groq, Ollama or any OpenAI-style server, `anthropic` for Claude), `base_url`, `api_key_env`, `model`, `price_per_million_tokens` and `limits`. The keys are not in the file. `api_key_env` is only the name of an environment variable. In PowerShell:
+Models are listed in a YAML file. Copy `config/models.example.yaml` to `config/models.yaml` and edit it. If `config/models.yaml` does not exist and `PLAN_MODELS_FILE` is not set, the API and scripts use `config/models.example.yaml`. Each model has `id`, `api` (`openai` for Groq, Ollama or any OpenAI-style server, `anthropic` for Claude), `base_url`, `api_key_env`, `model`, `price_per_million_tokens` and `limits`. The keys are not in the file. `api_key_env` is only the name of an environment variable. In PowerShell:
 
     $env:GROQ_API_KEY = "your-key"
 
@@ -88,7 +92,9 @@ To try one scenario without the server:
 python scripts\run_plan.py "A broker wants to give static IPs to all retail clients" --model groq-gpt-oss-20b --top-k 4
 ```
 
-Errors look like `{"error": {"type": "...", "message": "..."}}`: 422 bad input, 402 `max_cost_usd` too small for the prompt, 429 model rate limited, 502 model failed or bad JSON, 504 model timeout, 500 bad config or anything else. When the model's reply is not valid JSON, the message shows the finish reason and the first 300 characters of the reply. If the reply was cut off by the output limit, it is not retried and the message says to raise `max_output_tokens`.
+Errors look like `{"error": {"type": "...", "message": "..."}}`: 422 bad input, 402 `max_cost_usd` too small for the prompt, 429 model rate limited, 502 model failed or bad JSON, 503 `missing_api_key` (the key for a model is not set), 504 model timeout, 500 bad config or anything else.
+
+`GET /health` returns `{"status": "ok"}`. It never loads the config or calls a model, so it works with no key. `GET /v1/usage` also works with no key. When the model's reply is not valid JSON, the message shows the finish reason and the first 300 characters of the reply. If the reply was cut off by the output limit, it is not retried and the message says to raise `max_output_tokens`.
 
 ### Groq free tier notes
 
@@ -105,7 +111,7 @@ Run the eval against one model from `config/models.yaml`:
 python scripts\run_eval.py --model groq-gpt-oss-120b
 ```
 
-It prints one line per scenario, then a summary, and writes `reports\eval_<model id>.csv` with one row per scenario.
+It prints one line per scenario, then a summary, and writes `reports\eval_<draft model>_<steps>_topics.csv` with one row per scenario (no `_topics` in single mode), plus `..._summary.csv` and `answers_<draft model>_<steps>_topics.json`.
 
 What the numbers mean:
 
@@ -238,7 +244,7 @@ docker compose --profile mock up --build
 
 This also starts a second API on http://localhost:8001 that talks to a fake LLM server (`tests/mock_llm.py`) instead of Groq. It costs nothing and is handy for checking the setup and for load tests. The fake server shares the network of `api-mock`, so the API reaches it at `127.0.0.1:8099` (see `config/models.mock.yaml`).
 
-Stop everything with `docker compose down`. See logs with `docker compose logs -f api`.
+`docker compose ps` shows `healthy` once `GET /health` answers. Stop everything with `docker compose down`. See logs with `docker compose logs -f api`.
 
 ## Rate limits, retries, fallback and cost caps
 
@@ -265,8 +271,8 @@ The eval checks each key point with keywords. That is fast and free, but it can 
 
 Every eval run now also saves the full answers to `reports/answers_<model>_<steps>.json`, so I can score them again without asking the model again.
 
-    python scripts\run_eval.py --model groq-gpt-oss-120b --limit 3 --steps draft
-    python scripts\compare_scoring.py --answers reports\answers_groq-gpt-oss-120b_draft.json --judge groq-gpt-oss-20b
+    python scripts\run_eval.py --model groq-gpt-oss-120b --limit 3 --steps draft --mode single
+    python scripts\compare_scoring.py --answers reports\answers_groq-gpt-oss-120b_draft.json --judge groq-gpt-oss-120b
 
 `compare_scoring.py` asks a small judge model, for each key point, "does the answer cover this point, yes or no", and prints a table of keyword result vs judge result, how often they disagree, and the accuracy under each method. Judge calls are paced, retried, capped by `--max-judge-usd` (default 0.05) and their cost is shown on its own.
 
@@ -385,6 +391,33 @@ python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-
 
 Run it outside Docker, because Docker mounts `config` read-only.
 
-My result (Groq free, 120b and 20b, 6 scenarios, budget $1, spent My result: ___.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got 0.74 at My result: ___.0096 per answer. That is below the 0.8 target, so selected.yaml says met_min_quality is false. No free model reached 0.8, and 6 scenarios is a small sample.
+My result (Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so selected.yaml says met_min_quality is false. No free model reached 0.8, and 6 scenarios is a small sample.
 
+## Quote repair
 
+Every citation is still checked by `check_quote`: the quote must be on the cited page. What changed is what happens when the model's quote is a little off.
+
+The model often copies a quote almost right: one word changed or dropped, the right sentence from the wrong document, a 3-word phrase, or the page written as "2" instead of 2. Before, all of these were thrown away and counted as hallucinations.
+
+Now, when a quote fails, `app/quotefix.py` looks for it in the excerpts that were sent to the model:
+
+- at least 85% of the quote's words must match one place in one excerpt, in order
+- the matched text can't be much longer than the quote
+- the words "not", "no", "never" and similar must match exactly, so a flipped rule is never repaired
+- a very short quote is widened to its full sentence
+
+If it finds a match, the citation gets the real text from the document, with that excerpt's document and page, and `check_quote` has to pass again. If not, the citation is rejected like before. So the answer still only shows text that is really in the documents, and the check step still decides if the quote backs the claim.
+
+The eval now shows `repaired` next to `verified`, `fixed` and `rejected`. Hallucination rate = rejected / all citations the model wrote.
+
+The draft prompt also asks for quotes taken from one excerpt, 6 to 25 words, with no "..." and no changed words.
+
+Try it without any key:
+
+```
+python scripts\quote_repair_demo.py
+```
+
+It sends 8 made-up citations (exact, one word dropped, wrong document, page as text, too short, "not" added, two sentences joined, invented) through the pipeline on the fake model server. Old check: 7 of 8 rejected. New check: 3 of 8 rejected (the "not", joined and invented ones), and 0 citations in the answer fail `check_quote`.
+
+`reports\optimize.csv` now also has `repaired` and `rejected` columns for each candidate.
