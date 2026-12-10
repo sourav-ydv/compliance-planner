@@ -72,7 +72,7 @@ class MockLLM:
                     time.sleep(fault["sleep"])
                 elif fault:
                     headers = {"retry-after": str(fault["retry_after"])} if "retry_after" in fault else {}
-                    return self.send_json(fault["status"], {"error": "injected fault"}, headers)
+                    return self.send_json(fault["status"], {"error": fault.get("message", "injected fault")}, headers)
                 if mock.delay_s:
                     time.sleep(mock.delay_s)
                 text = mock.reply_text(request)

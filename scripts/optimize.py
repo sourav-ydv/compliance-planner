@@ -11,7 +11,8 @@ from app.api import DEFAULT_MODEL, models_path
 from app.budget import BudgetLedger
 from app.config import ConfigError, load_env_file, load_models
 from app.evaluate import POINT_MODES, Judge, ModelPacers, load_scenarios, select_scenarios
-from app.optimize import FINALISTS, SCREEN_SIZE, SLACK, Search, missing_key, optimize, write_report, write_selected
+from app.optimize import (FINALISTS, SCREEN_SIZE, SLACK, Search, errors_path, missing_key, optimize, selected_is_valid,
+                          write_errors, write_report, write_selected)
 from app.pipeline import MODES, Resources, pick_mode, pick_steps, pick_today, pick_top_k
 from app.retry import MAX_ATTEMPTS
 from tests.mock_llm import MockLLM
@@ -105,13 +106,35 @@ def setup(args, mock):
     return pick_candidates(catalog, args.models), scenarios, ledger, pacer, options
 
 
-def print_result(chosen, met, args, ledger, out, selected):
+def print_run_facts(search, pacer, judge, ledger, args, out):
+    print(f"spent ${ledger.spent_usd:.4f} of ${args.budget_usd:g}, calls refused by the budget: {ledger.refused}")
+    used = ", ".join(f"{model_id}={n:,}" for model_id, n in pacer.tokens.items())
+    print(f"tokens used this run per model: {used or 'none'} (free tiers also have a daily token limit per model)")
+    if search.stop_reason:
+        print(f"search stopped early: {search.stop_reason}")
+    if judge and judge.errors:
+        print(f"judge calls that failed and fell back to keyword scoring: {judge.errors}, last: {judge.last_error}")
+    if search.errors:
+        print(f"{len(search.errors)} scenario runs failed, details in {errors_path(out)}")
+    print(f"wrote {out}")
+
+
+def print_choice(chosen, met, args):
     t = chosen.trial
     verdict = "meets" if met else "does NOT meet"
     print(f"chosen: {chosen.name} ({t['stage']} on {t['scenarios']} scenarios) quality={t['quality']:.2f} "
           f"{verdict} min quality {args.min_quality}, cost_per_answer=${t['cost_per_answer_usd']:.4f}")
-    print(f"spent ${ledger.spent_usd:.4f} of ${args.budget_usd:g}, calls refused by the budget: {ledger.refused}")
-    print(f"wrote {out}")
+
+
+def save_selected(chosen, met, args, options, selected):
+    if chosen.trial["errors"] and selected_is_valid(selected):
+        print(f"NOT writing {selected}: the best run had {chosen.trial['errors']} failed scenarios, "
+              f"so the existing file from an earlier valid run is kept")
+        return
+    write_selected(chosen, met, args.min_quality, options["mode"], options["today"], selected)
+    if chosen.trial["errors"]:
+        print(f"WARNING: {selected} written from a run with {chosen.trial['errors']} failed scenarios "
+              f"because no valid file existed. Rerun optimize before trusting it")
     print(f"wrote {selected}")
 
 
@@ -135,11 +158,13 @@ def main(argv=None, resources=None):
         if mock:
             mock.stop()
     write_report(search.trials, out)
+    write_errors(search.errors, errors_path(out))
+    print_run_facts(search, pacer, options["point_judge"], ledger, args, out)
     if chosen is None:
-        print(f"no candidate could run, {selected} not written. See {out}", file=sys.stderr)
+        print(f"no candidate finished a run, {selected} not written. See {out}", file=sys.stderr)
         return 1
-    write_selected(chosen, met, args.min_quality, options["mode"], options["today"], selected)
-    print_result(chosen, met, args, ledger, out, selected)
+    print_choice(chosen, met, args)
+    save_selected(chosen, met, args, options, selected)
     return 0
 
 
