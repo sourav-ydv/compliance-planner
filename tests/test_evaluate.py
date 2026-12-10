@@ -263,9 +263,10 @@ def test_run_eval_paces_by_tokens(mock_llm, make_cfg, resources):
     mock_llm.reply = reply_with(GOOD_PLAN)
     clock = FakeClock()
     pacer = ModelPacers(8000, clock=clock, sleep=clock.sleep)
-    run_eval(load_scenarios("eval/scenarios.jsonl")[:3], make_cfg(), resources, pacer=pacer, today="2026-12-08",
-             steps="draft")
-    assert len(clock.sleeps) == 2
+    rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:3], make_cfg(), resources, pacer=pacer, today="2026-12-08",
+                    steps="draft")
+    assert len(clock.sleeps) == 1
+    assert pacer.tokens["m1"] == sum(r["input_tokens"] + r["output_tokens"] for r in rows)
 
 
 def test_run_eval_delay_between_calls(mock_llm, make_cfg, resources):
@@ -342,7 +343,7 @@ def test_full_chain_row_has_step_status_and_removed(mock_llm, make_cfg, resource
 def test_full_chain_on_one_model_paces_every_call(mock_llm, make_cfg, resources):
     mock_llm.reply = chain_reply()
     clock = FakeClock()
-    cfg = make_cfg(limits=Limits(timeout_s=2, tokens_per_minute=8000))
+    cfg = make_cfg(limits=Limits(timeout_s=2, tokens_per_minute=4000))
     pacer = ModelPacers(None, clock=clock, sleep=clock.sleep)
     run_eval(load_scenarios("eval/scenarios.jsonl")[:2], cfg, resources, pacer=pacer, today="2026-12-08")
     assert len(mock_llm.requests) == 6 and len(clock.sleeps) >= 2

@@ -8,11 +8,11 @@ from app.budget import BudgetExceeded
 from app.config import STEP_NAMES, ConfigError
 from app.corpus import Corpus
 from app.guard import Guard
-from app.llm import LLMError, build_adapter, estimate_tokens
+from app.llm import LLMError, LLMRateLimited, build_adapter, estimate_tokens
 from app.outline import build_outline
 from app.quotefix import repair_quote
 from app.retrieve import Retriever
-from app.retry import with_retries
+from app.retry import daily_limit, with_retries
 from app.textnorm import skeleton
 from app.verify import check_quote
 
@@ -188,17 +188,21 @@ class Chain:
         adapter = build_adapter(cfg)
         try:
             result = adapter.complete(system, user, max_tokens)
-        except LLMError:
-            if self.pacer:
-                self.pacer.record(cfg, reserve)
+        except LLMError as e:
+            self.book(cfg, limiter, reserve, 0 if isinstance(e, LLMRateLimited) else reserve)
             raise
         finally:
             adapter.close()
             if limiter:
                 limiter.leave()
-        if self.pacer:
-            self.pacer.record(cfg, max(reserve, result.input_tokens + result.output_tokens))
+        self.book(cfg, limiter, reserve, result.input_tokens + result.output_tokens)
         return result
+
+    def book(self, cfg, limiter, reserve, used):
+        if self.pacer:
+            self.pacer.record(cfg, used)
+        if limiter:
+            limiter.settle(reserve, used)
 
     def count_retry(self, name, step):
         self.entry(name, step)["retries"] += 1
@@ -477,7 +481,9 @@ def draft_lists(chain, prompt):
     try:
         return split_lists(ask_draft(chain, prompt))
     except (BudgetExceeded, LLMError, BadModelOutput) as e:
+        chain.mark("draft", "failed", f"{type(e).__name__}: {e}")
         e.cost_usd = chain.spent()
+        e.steps = chain.steps
         raise
 
 
@@ -538,8 +544,12 @@ def draft_topics(chain, scenario, topics, resources, today, k):
         except (LLMError, BadModelOutput) as e:
             first_error = first_error or e
             chain.mark(f"draft {n}", "failed", f"{type(e).__name__}: {e}", "draft")
+            if daily_limit(e):
+                skip_rest(chain, topics, n + 1, "skipped: daily limit reached")
+                break
     if not drafts:
         first_error.cost_usd = chain.spent()
+        first_error.steps = chain.steps
         raise first_error
     return merge_drafts(drafts), sources
 

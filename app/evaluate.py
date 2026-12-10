@@ -9,9 +9,9 @@ from pathlib import Path
 
 from app.budget import BudgetExceeded
 from app.guard import Guard
-from app.llm import LLMError, build_adapter, estimate_tokens
+from app.llm import LLMError, LLMRateLimited, build_adapter, estimate_tokens
 from app.pipeline import all_steps, claim_text, pick_mode, pick_steps, pick_today, pick_top_k, run_plan
-from app.retry import MAX_ATTEMPTS, with_retries
+from app.retry import MAX_ATTEMPTS, daily_limit, with_retries
 
 SUPPORT_THRESHOLD = 0.2
 TOP_WORDS = 2
@@ -26,7 +26,9 @@ Reply with one word: yes or no."""
 POINT_MODES = ("keyword", "judge", "either")
 CSV_FIELDS = ["id", "category", "error", "accuracy", "points_hit", "points_total", "missed_points", "failed_checks",
               "verified", "fixed", "repaired", "rejected", "removed", "claims", "unsupported_claims",
-              "flagged_citations", "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens", "step_status"]
+              "flagged_citations", "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens",
+              "step_status", "error_steps"]
+ORG_ID = re.compile(r"org_[A-Za-z0-9]+")
 
 
 def load_scenarios(path):
@@ -151,6 +153,7 @@ class Judge:
         self.calls = 0
         self.errors = 0
         self.skipped = 0
+        self.last_error = ""
 
     def supports(self, claim, quote):
         return self.ask(JUDGE_PROMPT, f"Claim: {claim}\nQuote: {quote}")
@@ -168,8 +171,9 @@ class Judge:
             return None
         try:
             result = with_retries(lambda: self.call(system, user, tokens), self.attempts, self.sleep)
-        except LLMError:
+        except LLMError as e:
             self.errors += 1
+            self.last_error = clean_error(f"{type(e).__name__}: {e}")
             if self.ledger:
                 self.ledger.release(reserved)
             return None
@@ -184,11 +188,18 @@ class Judge:
             self.pacer.wait_for(self.cfg, tokens)
         adapter = build_adapter(self.cfg)
         try:
-            return adapter.complete(system, user)
+            result = adapter.complete(system, user)
+        except LLMError as e:
+            self.book(0 if isinstance(e, LLMRateLimited) else tokens)
+            raise
         finally:
             adapter.close()
-            if self.pacer:
-                self.pacer.record(self.cfg, tokens)
+        self.book(result.input_tokens + result.output_tokens)
+        return result
+
+    def book(self, tokens):
+        if self.pacer:
+            self.pacer.record(self.cfg, tokens)
 
 
 def citation_supports(claim, quote, weights, judge=None):
@@ -258,19 +269,30 @@ def score_result(scenario, result, weights, judge=None, points="keyword", point_
             "quality": quality(accuracy, row_hallucination(counts)),
             "cost_usd": result.cost_usd, "judge_cost_usd": judges_cost(judge, point_judge) - judge_before,
             "latency_ms": result.latency_ms, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-            "step_status": step_status(result.steps)}
+            "step_status": step_status(result.steps), "error_steps": failed_steps(result.steps)}
 
 
 def step_status(steps):
     return " ".join(f"{s['step']}={s['status']}" for s in steps)
 
 
+def clean_error(text):
+    return ORG_ID.sub("org_...", " ".join(str(text).split()))
+
+
+def failed_steps(steps):
+    return [clean_error(f"{s['step']} {s['status']}: {s.get('note', '')}")[:300] for s in steps
+            if s["status"] != "ok"]
+
+
 def error_row(scenario, error):
+    steps = getattr(error, "steps", [])
     row = {name: 0 for name in CSV_FIELDS}
     row.update({"id": scenario["id"], "category": scenario.get("category", ""), "accuracy": 0.0,
-                "error": f"{type(error).__name__}: {str(error)[:200]}", "points_total": len(scenario["key_points"]),
-                "missed_points": [], "failed_checks": [], "flagged_citations": [], "step_status": "",
-                "answer": None})
+                "error": clean_error(f"{type(error).__name__}: {error}")[:300], "error_type": type(error).__name__,
+                "daily_limit": daily_limit(error), "points_total": len(scenario["key_points"]),
+                "missed_points": [], "failed_checks": [], "flagged_citations": [], "step_status": step_status(steps),
+                "error_steps": failed_steps(steps), "answer": None})
     return row
 
 
@@ -305,6 +327,7 @@ class ModelPacers:
         self.sleep = sleep
         self.pacers = {}
         self.waited_s = 0.0
+        self.tokens = {}
 
     def pacer(self, cfg):
         if cfg.id not in self.pacers:
@@ -319,12 +342,14 @@ class ModelPacers:
 
     def record(self, cfg, tokens):
         self.pacer(cfg).record(tokens)
+        self.tokens[cfg.id] = self.tokens.get(cfg.id, 0) + tokens
 
 
 def answer_record(result):
     return {"plan": result.plan, "not_allowed": result.not_allowed, "open_questions": result.open_questions,
             "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd,
-            "topics": result.topics, "queries": result.queries, "sources": result.sources, "mode": result.mode}
+            "topics": result.topics, "queries": result.queries, "sources": result.sources, "mode": result.mode,
+            "steps": result.steps}
 
 
 def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points="keyword",
@@ -462,6 +487,7 @@ def format_summary(summary, rows):
     for r in rows:
         if r["error"]:
             lines.append(f"ERROR {r['id']}: {r['error']}")
+            lines += [f"  {note}" for note in r.get("error_steps", [])]
         elif r["missed_points"] or r["failed_checks"] or r["flagged_citations"]:
             lines.append(f"FAIL {r['id']}: accuracy={r['accuracy']:.2f} missed={len(r['missed_points'])} "
                          f"checks={r['failed_checks']} flagged={len(r['flagged_citations'])}")
