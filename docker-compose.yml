@@ -33,6 +33,7 @@ services:
     environment:
       PLAN_MODEL: mock
       PLAN_MODELS_FILE: config/models.mock.yaml
+      PLAN_SELECTED_FILE: none
     volumes:
       - ./config:/app/config:ro
     healthcheck:
