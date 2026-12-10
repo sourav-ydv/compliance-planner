@@ -159,6 +159,17 @@ Topics mode, real run (3 scenarios ex1 to ex3, analyse and draft on gpt-oss-120b
 Hallucination 0.02 (100 quotes verified, 2 rejected), unsupported-claim rate 0.51, $0.008 per answer, latency about 30 s per answer. Pacing waits of about 557 s per 3 scenarios are not counted in latency. Judge 120b against keyword on the 20 points: both_hit=7, keyword_miss_judge_hit=1, keyword_hit_judge_miss=4, both_miss=8.
 
 
+Optimize run (Groq free, 10 Dec, models 120b and 20b, screen 2 scenarios, full run on 6, budget $1, points mode either):
+
+| Candidate (all steps) | Stage | Accuracy | Hallucination | Quality | Cost per answer |
+|---|---|---|---|---|---|
+| groq-gpt-oss-20b | screen (2) | | | 0.26 | $0.0047 |
+| groq-gpt-oss-120b | screen (2) | | | 0.55 | $0.0106 |
+| groq-gpt-oss-120b | full (6) | 0.81 | 0.08 | 0.74 | $0.0096 |
+
+Chosen: 120b on all steps. It does not meet min quality 0.8 (`met_min_quality: false` in `config/selected.yaml`). Spent $0.0785 of the $1 cap, no calls refused. The shortfall is hallucination, not accuracy: quality = 0.81 x 0.92. Six scenarios is a small sample.
+
+
 ## Plan
 
 Deadline: Sunday 13 December 2026 (confirmed in the guidance meeting; the original email said 11 December). Aim to submit on Saturday night 12 December, with Sunday as buffer only.
@@ -199,11 +210,12 @@ Record every wrong or invented answer here with how it was caught and what chang
 - The 20b judge was too harsh: on the topics-mode answers it gave 0.35 where the 120b judge gave 0.50, saying no to points the answer clearly covers. Caught by reading the compare table. Changed: real numbers use the 120b judge.
 - `retrieval_recall.py --answers` on the topics-mode answers gave recall 0.05, but it reads the saved queries as one single-mode list and ignores the topics, so the number is not valid and is not quoted anywhere. Caught because it did not match the 0.50 judge accuracy. The valid offline topics number comes from `--queries ... --mode topics`.
 - Doc 11 page 42 para 8.3.2.2(3) says orders below the threshold "would require registration", while para (2) and doc 03 say "wouldn't". Caught while reading retrieval misses, then checked by eye. Not an extraction error. Kept as an open question; the prompt says to name both sides instead of picking one.
+- Optimize did not reach quality 0.8 (0.74 on 6 scenarios, 120b on all steps). Accuracy was 0.81 but hallucination was 0.08, so quality = 0.81 x 0.92. The 20b on all steps scored quality 0.26 and was dropped on the screen. Caught by the optimize summary. Next fix: look at which quotes the check step rejects or moves and tighten the draft or check prompt.
 
 
 ## Next
 
-1. Run optimize on Groq: `python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-size 2 --limit 6 --finalists 2 --budget-usd 1`. Commit `config/selected.yaml` and `reports/optimize.csv`, then add the result to Results.
+1. Optimize run done (quality 0.74, target 0.8). The gap is hallucination 0.08: find which quotes get rejected or moved and fix the draft or check prompt.
 2. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
 3. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
 4. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
