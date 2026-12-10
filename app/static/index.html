@@ -4,13 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Compliance Planner</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <h1>Compliance Planner</h1>
-  <p>Describe an algo trading setup in India. The planner answers from the provided SEBI and NSE documents and cites them. This is an engineering exercise, not legal advice.</p>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <img src="/static/favicon.svg" alt="" width="22" height="22">
+      <div>
+        <h1>Compliance Planner</h1>
+        <p class="tagline">Plans for algo trading setups in India, with quotes from the circulars.</p>
+      </div>
+    </div>
+    <p class="note">Answers only from the provided SEBI and NSE documents. Not legal advice. <a href="/docs">API docs</a></p>
+  </div>
 </header>
 <main class="layout">
   <section class="panel input" aria-labelledby="input-heading">
@@ -18,42 +27,65 @@
     <form id="plan-form">
       <label for="scenario">What does the business want to do?</label>
       <textarea id="scenario" name="scenario" rows="9" maxlength="5000" placeholder="A stockbroker wants to..."></textarea>
-      <p class="label" id="examples-label">Try an example</p>
+      <p class="label" id="examples-label">Or start from an example</p>
       <div id="examples" class="examples" role="group" aria-labelledby="examples-label"></div>
-      <label for="max-cost">Max cost in USD (optional)</label>
+      <label for="max-cost">Max cost in USD <span class="optional">optional</span></label>
       <input id="max-cost" name="max-cost" type="number" min="0" step="any" inputmode="decimal" placeholder="Server limit">
       <div class="actions">
         <button id="submit" type="submit">Make plan</button>
-        <span class="hint">or press Ctrl+Enter</span>
+        <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
       </div>
     </form>
   </section>
-  <section id="results" class="panel results" aria-labelledby="results-heading" aria-busy="false">
+  <section id="results" class="results" aria-labelledby="results-heading" aria-busy="false">
     <h2 id="results-heading" class="visually-hidden">Results</h2>
     <p id="status" class="status" role="status"></p>
-    <p id="empty" class="empty-state">The plan, what is not allowed and the open questions will show here.</p>
-    <div id="error" class="error" role="alert" hidden></div>
+    <div id="empty" class="panel empty-state">
+      <p>Nothing here yet.</p>
+      <p>Write a scenario or pick an example, then press Make plan. The plan, what is not allowed and the open questions show up here, each with the quotes it is based on.</p>
+    </div>
+    <div id="loading" class="panel skeleton" hidden aria-hidden="true">
+      <div class="bar short"></div>
+      <div class="bar"></div>
+      <div class="bar"></div>
+      <div class="bar quote"></div>
+      <div class="bar short"></div>
+      <div class="bar"></div>
+      <div class="bar quote"></div>
+    </div>
+    <div id="error" class="panel error" role="alert" hidden></div>
     <div id="output" hidden>
-      <div class="toolbar">
+      <div class="result-head">
+        <p class="result-title">Result</p>
         <button id="copy" type="button" class="secondary">Copy as JSON</button>
       </div>
-      <h3>Plan <span id="plan-list-count" class="count"></span></h3>
-      <ol id="plan-list" class="items"></ol>
-      <h3>Not allowed <span id="not-allowed-list-count" class="count"></span></h3>
-      <ul id="not-allowed-list" class="items"></ul>
-      <h3>Open questions <span id="questions-list-count" class="count"></span></h3>
-      <ul id="questions-list" class="items"></ul>
-      <h3>Usage</h3>
-      <dl id="usage" class="usage"></dl>
-      <div class="table-wrap">
-        <table class="models">
-          <caption>Model calls</caption>
-          <thead>
-            <tr><th scope="col">Step</th><th scope="col">Model</th><th scope="col">Status</th><th scope="col">Tokens in / out</th><th scope="col">Cost</th><th scope="col">Time</th></tr>
-          </thead>
-          <tbody id="models-body"></tbody>
-        </table>
-      </div>
+      <section class="panel block" aria-labelledby="plan-heading">
+        <h3 id="plan-heading">Plan <span id="plan-list-count" class="count"></span></h3>
+        <ol id="plan-list" class="items steps"></ol>
+      </section>
+      <section class="panel block not-allowed" aria-labelledby="not-allowed-heading">
+        <h3 id="not-allowed-heading">Not allowed <span id="not-allowed-list-count" class="count"></span></h3>
+        <ul id="not-allowed-list" class="items"></ul>
+      </section>
+      <section class="panel block" aria-labelledby="questions-heading">
+        <h3 id="questions-heading">Open questions <span id="questions-list-count" class="count"></span></h3>
+        <ul id="questions-list" class="items"></ul>
+      </section>
+      <section class="panel block" aria-labelledby="usage-heading">
+        <h3 id="usage-heading">Usage</h3>
+        <dl id="usage" class="usage"></dl>
+        <details class="calls">
+          <summary>Model calls <span id="models-count" class="count"></span></summary>
+          <div class="table-wrap">
+            <table class="models">
+              <thead>
+                <tr><th scope="col">Step</th><th scope="col">Model</th><th scope="col">Status</th><th scope="col">Tokens in / out</th><th scope="col">Cost</th><th scope="col">Time</th></tr>
+              </thead>
+              <tbody id="models-body"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
     </div>
   </section>
 </main>

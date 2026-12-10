@@ -121,32 +121,63 @@ function showError(result) {
   box.hidden = false;
 }
 
+function flash(button, text, original) {
+  button.textContent = text;
+  setTimeout(() => {
+    button.textContent = original;
+  }, 1500);
+}
+
+async function copyText(button, text, original) {
+  try {
+    await navigator.clipboard.writeText(text);
+    flash(button, "Copied", original);
+  } catch (err) {
+    flash(button, "Copy failed", original);
+  }
+}
+
 function citationBlock(citation) {
   const figure = element("figure", "citation");
   figure.appendChild(element("blockquote", "", citation.quote));
-  figure.appendChild(element("figcaption", "", `${citation.document}, page ${citation.page}`));
+  const caption = element("figcaption");
+  caption.append(element("span", "tag", citation.document), element("span", "tag", `page ${citation.page}`));
+  const button = element("button", "copy-quote", "Copy");
+  button.type = "button";
+  button.setAttribute("aria-label", `Copy quote from ${citation.document}, page ${citation.page}`);
+  button.addEventListener("click", () => {
+    copyText(button, `"${citation.quote}" (${citation.document}, page ${citation.page})`, "Copy");
+  });
+  caption.appendChild(button);
+  figure.appendChild(caption);
   return figure;
+}
+
+function detailLine(label, text, className) {
+  const line = element("p", className);
+  line.append(element("strong", "", label), " " + text);
+  return line;
 }
 
 function itemBlock(title, detail, item) {
   const li = element("li", "item");
   li.appendChild(element("p", "item-title", title));
-  if (detail) li.appendChild(element("p", "item-detail", detail));
+  if (detail) li.appendChild(detail);
   if (item.unsupported) li.appendChild(element("p", "flag", "No verified citation"));
   for (const citation of item.citations || []) li.appendChild(citationBlock(citation));
   return li;
 }
 
 function planItem(item) {
-  return itemBlock(item.step, item.why && `Why: ${item.why}`, item);
+  return itemBlock(item.step, item.why && detailLine("Why:", item.why, "item-detail"), item);
 }
 
 function notAllowedItem(item) {
-  return itemBlock(item.what, item.alternative && `Instead: ${item.alternative}`, item);
+  return itemBlock(item.what, item.alternative && detailLine("Instead:", item.alternative, "item-detail instead"), item);
 }
 
 function questionItem(item) {
-  return itemBlock(item.question, item.why_unclear && `Why it is unclear: ${item.why_unclear}`, {});
+  return itemBlock(item.question, item.why_unclear && detailLine("Why it is unclear:", item.why_unclear, "item-detail"), {});
 }
 
 function fillList(id, items, makeItem, emptyText) {
@@ -154,7 +185,7 @@ function fillList(id, items, makeItem, emptyText) {
   list.replaceChildren();
   if (!items.length) list.appendChild(element("li", "empty", emptyText));
   for (const item of items) list.appendChild(makeItem(item));
-  byId(`${id}-count`).textContent = `(${items.length})`;
+  byId(`${id}-count`).textContent = String(items.length);
 }
 
 function showUsage(usage, counts) {
@@ -179,6 +210,7 @@ function showModels(models) {
     if (m.note) row.title = m.note;
     body.appendChild(row);
   }
+  byId("models-count").textContent = String(models.length);
 }
 
 function showResult(data) {
@@ -199,6 +231,8 @@ function setBusy(busy) {
   byId("submit").disabled = busy;
   byId("submit").textContent = busy ? "Planning..." : "Make plan";
   byId("results").setAttribute("aria-busy", String(busy));
+  byId("loading").hidden = !busy;
+  if (busy) byId("output").hidden = true;
   clearInterval(timer);
   if (!busy) return;
   const start = Date.now();
@@ -215,6 +249,7 @@ async function submitPlan(event) {
   byId("error").hidden = true;
   byId("empty").hidden = true;
   setBusy(true);
+  if (window.matchMedia("(max-width: 860px)").matches) byId("results").scrollIntoView({ block: "start" });
   const result = await sendPlan(requestBody());
   setBusy(false);
   if (result.ok) {
@@ -227,17 +262,8 @@ async function submitPlan(event) {
   }
 }
 
-async function copyJson() {
-  const button = byId("copy");
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2));
-    button.textContent = "Copied";
-  } catch (err) {
-    button.textContent = "Copy failed";
-  }
-  setTimeout(() => {
-    button.textContent = "Copy as JSON";
-  }, 1500);
+function copyJson() {
+  copyText(byId("copy"), JSON.stringify(lastResult, null, 2), "Copy as JSON");
 }
 
 function onKey(event) {

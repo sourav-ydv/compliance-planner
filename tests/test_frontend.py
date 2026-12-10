@@ -23,7 +23,8 @@ def test_home_serves_the_page_without_config(monkeypatch):
 def test_page_has_form_and_result_areas(monkeypatch):
     html = page_client(monkeypatch).get("/").text
     for name in ("plan-form", "scenario", "max-cost", "submit", "examples", "error", "plan-list",
-                 "not-allowed-list", "questions-list", "usage", "models-body", "copy"):
+                 "not-allowed-list", "questions-list", "usage", "models-body", "models-count", "copy",
+                 "loading", "empty", "status"):
         assert f'id="{name}"' in html
 
 
@@ -34,6 +35,25 @@ def test_static_files_are_served(monkeypatch):
     assert css.status_code == 200 and "text/css" in css.headers["content-type"]
     assert js.status_code == 200 and "javascript" in js.headers["content-type"]
     assert "/v1/plan" in js.text
+
+
+def test_favicon_is_linked_and_served(monkeypatch):
+    client = page_client(monkeypatch)
+    assert 'rel="icon"' in client.get("/").text
+    icon = client.get("/static/favicon.svg")
+    assert icon.status_code == 200
+    assert "svg" in icon.headers["content-type"]
+
+
+def test_model_calls_are_collapsible():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    start = html.index("<details")
+    assert start < html.index('id="models-body"') < html.index("</details>")
+
+
+def test_page_and_style_have_no_comments():
+    assert "<!--" not in (STATIC / "index.html").read_text(encoding="utf-8")
+    assert "/*" not in (STATIC / "style.css").read_text(encoding="utf-8")
 
 
 def test_missing_static_file_is_404(monkeypatch):
