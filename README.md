@@ -62,7 +62,7 @@ You can also copy `.env.example` to `.env` (it is git-ignored). A wrong config g
 
 `POST /v1/plan` takes a business scenario and returns a plan, a not-allowed list, open questions and usage.
 
-How it works: the scenario is searched in the documents (BM25, with old documents ranked lower), the best excerpts (12 by default) go into a prompt together with today's date and each document's status, and the model answers in JSON. Every quote is then checked against the cited page. A quote on the wrong page gets the right page, and a quote that is not in the documents is dropped. A plan step left with no verified citation is marked `"unsupported": true`.
+How it works in short: the scenario is searched in the documents (BM25, with old documents ranked lower), the best excerpts go into a prompt together with today's date and each document's status, and the model answers in JSON. The full chain (analyse, draft per topic, check) is in "How a plan is made" and "Per-topic drafting" below. Every quote is then checked against the cited page. A quote on the wrong page gets the right page, and a quote that is not in the documents is dropped. A plan step left with no verified citation is marked `"unsupported": true`.
 
 Setup (PowerShell, repo root, venv active):
 
@@ -122,7 +122,7 @@ python scripts\run_eval.py --model groq-gpt-oss-120b --limit 3
 python scripts\run_eval.py --model groq-gpt-oss-120b --ids am_market_orders_nnf,un_third_party_developer
 ```
 
-Groq's free tier allows 8,000 tokens per minute per model, and it counts the reserved output (prompt plus `max_output_tokens`, about 6,400 tokens per call). The runner keeps a 60-second window of tokens used and waits before the next call, so a full run takes about one minute per scenario (around 20 minutes per model). The limit comes from `limits.tokens_per_minute` in the config. `--tokens-per-minute N` overrides it (0 turns pacing off), and `--delay-s` adds a fixed pause between calls. A call that fails with a connection error, timeout, 429 or 5xx is tried 3 times with backoff, like the API does. If it still fails (or the JSON is bad), the scenario is written as an error row that counts as accuracy 0, and the run carries on.
+Groq's free tier allows 8,000 tokens per minute per model, and it counts the reserved output (prompt plus `max_output_tokens`, about 6,400 tokens per call). The runner keeps a 60-second window of tokens used and waits before the next call, so a full run in single mode takes about one minute per scenario (topics mode, the default, about 3 minutes). The limit comes from `limits.tokens_per_minute` in the config. `--tokens-per-minute N` overrides it (0 turns pacing off), and `--delay-s` adds a fixed pause between calls. A call that fails with a connection error, timeout, 429 or 5xx is tried 3 times with backoff, like the API does. If it still fails (or the JSON is bad), the scenario is written as an error row that counts as accuracy 0, and the run carries on.
 
 ## Python client
 
@@ -168,12 +168,10 @@ Tests: `pytest client/tests` (no server or key needed). `tests/test_client_again
 
 ## How a plan is made (three steps)
 
-This replaces the old "plan endpoint" text that said the pipeline is one search and one model call.
-
 Each request runs up to three model steps:
 
 1. **analyse**: a call reads the scenario, today's date and a short outline of the documents, and returns up to 6 topics with 1 or 2 search queries each (see Per-topic drafting). If the reply is broken or the call fails, the pipeline just searches with the scenario text and notes `analyse=fallback`.
-2. **draft**: the scenario plus every query goes through the BM25 retriever. The lists are merged by taking turns (best hit of each query, then the second best, and so on), with at most 5 excerpts per document and 12 in total (`PLAN_TOP_K` changes it). This used to be reciprocal rank fusion, see Retrieval recall for why it changed. The model writes the plan from these excerpts and must cover each topic or put it in open questions. Every quote is checked with `check_quote` as before.
+2. **draft**: in topics mode (the default) each topic gets its own search and draft call, see Per-topic drafting. In single mode the scenario plus every query goes through the BM25 retriever. The lists are merged by taking turns (best hit of each query, then the second best, and so on), with at most 5 excerpts per document and 12 in total (`PLAN_TOP_K` changes it). This used to be reciprocal rank fusion, see Retrieval recall for why it changed. The model writes the plan from these excerpts and must cover each topic or put it in open questions. Every quote is checked with `check_quote` as before.
 3. **check**: a small call sees only the claims and their verified quotes and says for each quote if it really supports its claim. A quote that does not is removed. A claim with no quote left is kept but marked `"unsupported": true`. If the call fails the draft is kept and the step is marked `skipped`.
 
 ### Picking a model per step
@@ -206,7 +204,8 @@ python scripts\run_eval.py --limit 3
 
 ### Run time on the Groq free tier
 
-Groq counts prompt plus reserved output tokens, 8,000 per minute per model. The eval runner keeps a separate token budget per model. In single mode with analyse and draft on 120b and check on 20b a scenario takes about a minute, so `--limit 3` takes about 2 to 3 minutes and all 20 take about 20 minutes. With all steps on one model it is about twice as slow.
+Groq counts prompt plus reserved output tokens, 8,000 per minute per model. The eval runner keeps a separate token budget per model. In topics mode (the default) a scenario takes about 3 minutes, so `--limit 3` takes about 10 minutes and all 20 take a bit over an hour. Single mode is about a minute per scenario.
+
 ## Run with Docker
 
 You need Docker Desktop running. Put your Groq key in a `.env` file in the repo root:
