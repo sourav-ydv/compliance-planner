@@ -11,10 +11,15 @@ services:
       PLAN_MODELS_FILE: ${PLAN_MODELS_FILE:-config/models.example.yaml}
       TOTAL_BUDGET_USD: ${TOTAL_BUDGET_USD:-}
       PER_REQUEST_CAP_USD: ${PER_REQUEST_CAP_USD:-}
+      PLAN_SELECTED_FILE: ${PLAN_SELECTED_FILE:-}
+      PLAN_STEPS: ${PLAN_STEPS:-}
+      PLAN_MODE: ${PLAN_MODE:-}
+      PLAN_TOP_K: ${PLAN_TOP_K:-}
+      AS_OF_DATE: ${AS_OF_DATE:-}
     volumes:
       - ./config:/app/config:ro
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -31,7 +36,7 @@ services:
     volumes:
       - ./config:/app/config:ro
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 10s
       timeout: 5s
       retries: 3
