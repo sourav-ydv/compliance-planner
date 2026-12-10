@@ -340,7 +340,7 @@ def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, ju
 
 def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, delay_s=0.0, judge=None,
              sleep=time.sleep, progress=None, steps=None, points="keyword", point_judge=None, mode=None,
-             attempts=MAX_ATTEMPTS):
+             attempts=MAX_ATTEMPTS, ledger=None):
     if points != "keyword" and point_judge is None:
         raise ValueError(f"points={points} needs a judge model")
     models = models if isinstance(models, dict) else all_steps(models)
@@ -350,7 +350,7 @@ def run_eval(scenarios, models, resources, pacer=None, today=None, top_k=None, d
     steps = pick_steps(steps)
     today = pick_today(today)
     mode = pick_mode(mode)
-    guard = Guard(attempts=attempts, sleep=sleep)
+    guard = Guard(ledger=ledger, attempts=attempts, sleep=sleep)
     rows = []
     for n, scenario in enumerate(scenarios):
         if n and delay_s:

@@ -335,7 +335,7 @@ def test_model_pacers_override_and_off(make_cfg):
 def test_full_chain_row_has_step_status_and_removed(mock_llm, make_cfg, resources):
     mock_llm.reply = chain_reply()
     rows = run_eval(load_scenarios("eval/scenarios.jsonl")[:1], make_cfg(), resources, today="2026-12-08")
-    assert rows[0]["step_status"] == "analyse=ok draft=ok check=ok"
+    assert rows[0]["step_status"] == "analyse=ok draft 1=ok check=ok"
     assert rows[0]["removed"] == 1 and rows[0]["error"] == ""
 
 
