@@ -31,6 +31,7 @@ def test_dry_run_writes_report_and_selected(tmp_path, resources, capsys):
     rows = list(csv.DictReader(open(out, encoding="utf-8")))
     assert [r["stage"] for r in rows] == ["screen", "screen", "full"]
     assert rows[-1]["outcome"] == "chosen" and rows[-1]["draft"] == "groq-gpt-oss-20b"
+    assert rows[-1]["repaired"].isdigit() and rows[-1]["rejected"].isdigit()
     steps = yaml.safe_load(selected.read_text(encoding="utf-8"))["steps"]
     assert steps == {"analyse": "groq-gpt-oss-20b", "draft": "groq-gpt-oss-20b"}
     assert "chosen: analyse=groq-gpt-oss-20b" in capsys.readouterr().out

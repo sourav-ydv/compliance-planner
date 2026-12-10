@@ -9,8 +9,8 @@ sys.path.insert(0, str(ROOT))
 from app.api import pick_model
 from app.budget import BudgetLedger
 from app.config import ConfigError
-from app.evaluate import (Judge, ModelPacers, answer_text, keyword_hit, load_answers, load_scenarios, quality,
-                          readable_answer, scenario_accuracy, share)
+from app.evaluate import (Judge, ModelPacers, answer_text, keyword_hit, load_answers, load_scenarios, produced,
+                          quality, readable_answer, scenario_accuracy, share)
 from app.retry import MAX_ATTEMPTS
 
 METHODS = ("keyword", "judge", "either")
@@ -63,7 +63,7 @@ def count_cases(rows):
 def hallucination_rate(answers):
     counts = [a.citation_counts for a in answers]
     rejected = sum(c["rejected"] for c in counts)
-    return share(rejected, sum(c["verified"] + c["fixed"] + c["rejected"] for c in counts))
+    return share(rejected, sum(produced(c) for c in counts))
 
 
 def method_scores(scenarios, answers, rows):

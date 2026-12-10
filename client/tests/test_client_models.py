@@ -72,3 +72,8 @@ def test_removed_count_is_parsed():
     counts = parse_plan_response({"citation_counts": {"verified": 3, "removed": 1}}).citation_counts
     assert counts.removed == 1 and counts.verified == 3
     assert parse_plan_response(PLAN_JSON).citation_counts.removed == 0
+
+
+def test_repaired_count_is_read():
+    result = parse_plan_response({"citation_counts": {"verified": 2, "repaired": 3}})
+    assert result.citation_counts.repaired == 3 and result.citation_counts.rejected == 0

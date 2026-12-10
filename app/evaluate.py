@@ -25,8 +25,8 @@ Answer yes if the answer states the main fact of the point, in any words. Answer
 Reply with one word: yes or no."""
 POINT_MODES = ("keyword", "judge", "either")
 CSV_FIELDS = ["id", "category", "error", "accuracy", "points_hit", "points_total", "missed_points", "failed_checks",
-              "verified", "fixed", "rejected", "removed", "claims", "unsupported_claims", "flagged_citations",
-              "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens", "step_status"]
+              "verified", "fixed", "repaired", "rejected", "removed", "claims", "unsupported_claims",
+              "flagged_citations", "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens", "step_status"]
 
 
 def load_scenarios(path):
@@ -232,9 +232,13 @@ def quality(accuracy, hallucination_rate):
     return round(accuracy * (1 - hallucination_rate), 4)
 
 
+def produced(counts):
+    return counts["verified"] + counts["fixed"] + counts.get("repaired", 0) + counts["rejected"]
+
+
 def row_hallucination(counts):
-    produced = counts["verified"] + counts["fixed"] + counts["rejected"]
-    return counts["rejected"] / produced if produced else 0.0
+    total = produced(counts)
+    return counts["rejected"] / total if total else 0.0
 
 
 def score_result(scenario, result, weights, judge=None, points="keyword", point_judge=None):
@@ -248,8 +252,8 @@ def score_result(scenario, result, weights, judge=None, points="keyword", point_
     return {"id": scenario["id"], "category": scenario.get("category", ""), "error": "",
             "accuracy": accuracy, "points_hit": len(scenario["key_points"]) - len(missed),
             "points_total": len(scenario["key_points"]), "missed_points": missed, "failed_checks": failed,
-            "verified": counts["verified"], "fixed": counts["fixed"], "rejected": counts["rejected"],
-            "removed": counts.get("removed", 0),
+            "verified": counts["verified"], "fixed": counts["fixed"], "repaired": counts.get("repaired", 0),
+            "rejected": counts["rejected"], "removed": counts.get("removed", 0),
             "claims": claims, "unsupported_claims": unsupported, "flagged_citations": flagged,
             "quality": quality(accuracy, row_hallucination(counts)),
             "cost_usd": result.cost_usd, "judge_cost_usd": judges_cost(judge, point_judge) - judge_before,
@@ -376,15 +380,16 @@ def share(part, whole):
 
 def summarize(rows):
     ok = [r for r in rows if not r["error"]]
-    produced = sum(r["verified"] + r["fixed"] + r["rejected"] for r in ok)
+    made = sum(produced(r) for r in ok)
     latencies = [r["latency_ms"] for r in ok]
     cost = sum(r["cost_usd"] for r in rows)
     accuracy = share(sum(r["accuracy"] for r in rows), len(rows))
-    hallucination_rate = share(sum(r["rejected"] for r in ok), produced)
+    hallucination_rate = share(sum(r["rejected"] for r in ok), made)
     return {"scenarios": len(rows), "errors": len(rows) - len(ok),
             "accuracy": accuracy, "hallucination_rate": hallucination_rate,
             "quality": quality(accuracy, hallucination_rate),
             "verified": sum(r["verified"] for r in ok), "fixed": sum(r["fixed"] for r in ok),
+            "repaired": sum(r.get("repaired", 0) for r in ok),
             "rejected": sum(r["rejected"] for r in ok), "removed": sum(r.get("removed", 0) for r in ok),
             "unsupported_claim_rate": share(sum(r["unsupported_claims"] for r in ok), sum(r["claims"] for r in ok)),
             "total_cost_usd": round(cost, 6), "cost_per_answer_usd": round(cost / len(ok), 6) if ok else 0.0,
@@ -449,7 +454,7 @@ def format_summary(summary, rows):
     lines = [f"scenarios={summary['scenarios']} errors={summary['errors']}",
              f"accuracy={summary['accuracy']:.2f} quality={summary['quality']:.2f}",
              f"hallucination_rate={summary['hallucination_rate']:.2f} (verified={summary['verified']} "
-             f"fixed={summary['fixed']} rejected={summary['rejected']})",
+             f"fixed={summary['fixed']} repaired={summary['repaired']} rejected={summary['rejected']})",
              f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f} removed_by_check={summary['removed']}",
              f"cost_total=${summary['total_cost_usd']:.4f} cost_per_answer=${summary['cost_per_answer_usd']:.4f} "
              f"judge_cost=${summary['judge_cost_usd']:.4f}",

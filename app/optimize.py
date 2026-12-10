@@ -14,8 +14,8 @@ FINALISTS = 3
 SLACK = 0.15
 ESTIMATE_MARGIN = 1.25
 CSV_FIELDS = ["candidate", "analyse", "draft", "check", "stage", "scenarios", "errors", "accuracy",
-              "hallucination_rate", "quality", "cost_per_answer_usd", "latency_p50_ms", "latency_p95_ms",
-              "spent_usd", "outcome", "reason"]
+              "hallucination_rate", "repaired", "rejected", "quality", "cost_per_answer_usd", "latency_p50_ms",
+              "latency_p95_ms", "spent_usd", "outcome", "reason"]
 
 
 @dataclass
@@ -95,7 +95,8 @@ def trial_record(cand, stage, scenarios, spent):
     latencies = [r["latency_ms"] for r in rows if not r["error"]]
     record = blank_record(cand, stage)
     record.update({"scenarios": len(rows), "errors": summary["errors"], "accuracy": summary["accuracy"],
-                   "hallucination_rate": summary["hallucination_rate"], "quality": summary["quality"],
+                   "hallucination_rate": summary["hallucination_rate"], "repaired": summary["repaired"],
+                   "rejected": summary["rejected"], "quality": summary["quality"],
                    "cost_per_answer_usd": summary["cost_per_answer_usd"],
                    "latency_p50_ms": percentile(latencies, 50), "latency_p95_ms": percentile(latencies, 95),
                    "spent_usd": round(spent, 6)})

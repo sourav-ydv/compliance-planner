@@ -156,5 +156,5 @@ def test_report_has_every_column(tmp_path):
     path = write_report([{"candidate": "x"}], tmp_path / "r.csv")
     header = path.read_text(encoding="utf-8").splitlines()[0]
     for name in ("quality", "hallucination_rate", "cost_per_answer_usd", "latency_p50_ms", "latency_p95_ms",
-                 "stage", "reason"):
+                 "stage", "reason", "repaired", "rejected"):
         assert name in header

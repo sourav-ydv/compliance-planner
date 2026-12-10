@@ -69,6 +69,7 @@ class CitationCounts:
     fixed: int = 0
     rejected: int = 0
     removed: int = 0
+    repaired: int = 0
 
 
 @dataclass
@@ -113,7 +114,7 @@ def parse_usage(data):
 
 def parse_counts(data):
     return CitationCounts(data.get("verified", 0), data.get("fixed", 0), data.get("rejected", 0),
-                          data.get("removed", 0))
+                          data.get("removed", 0), data.get("repaired", 0))
 
 
 def parse_plan_response(data):
