@@ -8,3 +8,5 @@ data/processed/
 .pytest_cache/
 .coverage
 config/models.yaml
+reports/*
+!reports/optimize.csv
