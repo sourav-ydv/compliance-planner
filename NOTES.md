@@ -58,7 +58,10 @@ Done:
 - docker compose healthcheck calls `/health` and passes `PLAN_SELECTED_FILE`, `PLAN_STEPS`, `PLAN_MODE`, `PLAN_TOP_K`, `AS_OF_DATE` through.
 - Fresh-clone check (10 Dec, cloud, Python 3.11): clone, install, ingest (2146 chunks), tests pass, uvicorn with no key: `/health` 200, `/v1/usage` 200, `/v1/plan` 503 `missing_api_key`. Load test: 25/25 in all runs, ledger equals sum, tight budget never passed, fallback 25/25.
 - Write-up draft in `docs/writeup.md` and `docs/writeup.pdf` (2 pages A4). Numbers in [[...]] change after the next optimize run.
-- 618 tests pass.
+- Optimize shows the real error for every failed scenario: one progress line per scenario, `reports/optimize_errors.csv`, and `tokens` and `failed_scenarios` columns in `reports/optimize.csv`. A run with errors gets outcome `errors`, is never picked over a clean run, and never overwrites a valid `config/selected.yaml`. Failed scenarios are retried in the full stage.
+- Retries skip a 429 that says "per day" and any 429 that asks to wait more than 30 s. A daily-limit error stops the topic loop and the optimize search.
+- The eval pacer and the API rate limiter now book the tokens a call really used instead of prompt + max output. A 429 books nothing. Topic calls no longer queue at 2 per minute when they use about 2,500 tokens each.
+- 633 tests pass.
 
 
 ## Document findings
@@ -113,6 +116,8 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - The eval inside optimize has no fallback model, so a failing model shows up as errors instead of being hidden by another model.
 - A near-miss quote is repaired from the excerpts instead of being dropped. The answer only ever shows text that passes `check_quote`, so this does not loosen the check. The repair refuses if negation words differ ("must" vs "must not"), if less than 85% of the quote's words match, or if the quote's words are spread over a much longer span (two sentences joined). `repaired` is reported on its own so the write-up can say how many quotes the model got wrong at first. I did not change the normaliser in `app/verify.py`: a test on 6,429 random verbatim spans from the chunks passed every time except 4 OCR-spaced fragments in doc 16 under 20 letters, so matching was not the bug.
 - Hallucination rate = rejected / (verified + fixed + repaired + rejected).
+- Retrying only helps when the wait is short. Daily limits and waits over 30 s fail at once with the provider's message, so a run does not spend minutes on retries that cannot work.
+- Before a call the pacer still checks prompt estimate + max output against the per-minute limit (Groq may count max_tokens when it admits a request). After the call it books what was really used.
 
 
 ## Results so far
@@ -224,11 +229,12 @@ Record every wrong or invented answer here with how it was caught and what chang
 - Optimize (6 scenarios, 120b) had hallucination 0.08, which kept quality at 0.74 under the 0.8 bar while accuracy was 0.81. Verbatim quotes always pass the checker (6,429 of 6,429 test spans longer than 20 letters), so the rejected quotes were the model's edits: changed or dropped words, a right sentence cited to the wrong document (doc 11 repeats doc 03), very short phrases, page as a string. Caught by the optimize summary and by testing the checker on real chunk text. Changed: quote repair from the excerpts, page-as-text fix, duplicate quotes counted once, stricter quote rule in the draft prompt. Result after the rerun: not measured yet.
 - Fresh-clone check: with no `config/models.yaml`, `GET /v1/usage` returned 500 `config_error`, and a request without a key returned 500 `config_error` like a broken config. Caught by cloning the repo and starting the server with no key. Fixed: the example config is used when `models.yaml` is missing, a missing key is its own error (503 `missing_api_key`), and `/health` never touches the config.
 - README compared `reports\answers_groq-gpt-oss-120b_draft.json`, but in topics mode (the default) the file ends in `_topics`, so the command pointed at a file that is never written. Caught by checking every README command against the scripts. Fixed in the README (`--mode single` in the example).
+- Optimize rerun on 10 Dec (120b only, 6 scenarios) printed quality 0.27 with errors=3 and took about 45 minutes. The screen on 2 scenarios had been fine (0.46). The cause was not visible because optimize only printed a count. Most likely cause, from the code and the numbers: Groq's free tier gives each model 200,000 tokens per day, one topics-mode answer on the 120b uses about 20,000 tokens, and the morning optimize run had already used about 130,000 on the same model. The 429 said "tokens per day" with a wait of many minutes, but the retry code capped the wait at 30 s and tried 3 times per call, for analyse and each of 6 topic calls, so each failing scenario wasted about 6 minutes before it was scored 0. Caught by the errors=3 line and by reproducing it on the mock server (old code: 240 s of retry and pacing waits for one scenario, new code: 0 s and the real message). Changed: per-scenario error lines and an errors CSV, no retry for daily limits or long waits, errored runs never chosen and never written over a valid selected.yaml, pacer books real tokens. Confirm with the next run: `reports/optimize_errors.csv` shows the exact message.
 
 
 ## Next
 
-1. Rerun optimize with quote repair (120b only, 6 scenarios), then update the result in README, NOTES and the [[...]] numbers in `docs/writeup.md`, and rebuild the PDF.
+1. Rerun optimize with quote repair (120b only, 6 scenarios) once Groq's 24-hour token window has cleared (Fri morning), without running other 120b evals that day; then update the result in README, NOTES and the [[...]] numbers in `docs/writeup.md`, and rebuild the PDF.
 2. Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
 3. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
 4. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
