@@ -258,7 +258,7 @@ Load test (mock models, no key needed, about 3 minutes):
 
     python scripts/load_test.py
 
-It sends 25 parallel requests three times: normal limits, a tight total budget, and a draft model that only returns 429s, timeouts and 500s. My run: 25 of 25 answered within limits, the ledger matched the sum of request costs exactly, the tight budget was never passed (7 answered, 18 got a clean 402), and the fallback model answered all 25 in the third run.
+It sends 25 parallel requests three times (topics mode, so 4 model calls per request: analyse, 2 topic drafts, check): normal limits, a tight total budget, and a draft model that only returns 429s, timeouts and 500s. My run: 25 of 25 answered within limits, the ledger matched the sum of request costs exactly, the tight budget was never passed (7 answered, 18 got a clean 402), and the fallback model answered all 25 in the third run.
 
 ## Checking the scoring
 
@@ -326,7 +326,7 @@ There are two ways to draft, chosen with `PLAN_MODE` or `--mode`:
 - `single`: all queries go into one search, 12 excerpts, one draft call.
 - `topics`: each topic gets its own search (5 excerpts, no excerpt used twice) and its own small draft call. The answers are merged and repeated items are dropped. Then the quote check and the optional check step run as before.
 
-The default in the code is still `single`. Topics mode won on my first real run (below), so it will become the default in the next step.
+The default is `topics`, because it won on my first real run (below). Set `PLAN_MODE=single` for the old one-call draft. Topics mode only works with the analyse step; without it the draft falls back to single.
 
 In topics mode every call goes through the same limiter, retries, fallback and budget ledger. If the per-request cap is hit halfway, the remaining topics are skipped and the reply has what was already drafted. `usage.models` shows one entry per call (`analyse`, `draft 1`, `draft 2`, ...).
 
@@ -346,3 +346,44 @@ My results on the first 3 scenarios (gpt-oss-120b for analyse and draft):
 In the topics run, `either` scoring gave 0.65, quality (judge) was 0.49, 100 quotes were verified and 2 rejected, and the unsupported-claim rate was 0.51. The 20b judge gave the same answers only 0.35, it says no to points that are clearly there, so I use the 120b judge for real numbers.
 
 Topics mode makes about 8 calls per answer instead of 2 or 3, so it costs about 4 times as much. The model time is about 30 s per answer, but on Groq's free tier (8,000 tokens per minute) the runner also waits about 557 s for every 3 scenarios, which is not counted in latency.
+
+## Choosing models (optimize)
+
+```powershell
+python scripts\optimize.py --eval eval\scenarios.jsonl --min-quality 0.8 --budget-usd 5
+```
+
+It tries the models in `config/models.yaml` on the pipeline steps (analyse, draft, check) and writes two files:
+
+- `config/selected.yaml`: the chosen model for each step. The API, `run_plan.py` and `run_eval.py` read it, and it wins over `steps:` in the models file. It also notes the quality, cost and whether the bar was met.
+- `reports/optimize.csv`: one row for every combination tried at every stage, with accuracy, hallucination rate, quality, cost per answer, p50 and p95 latency, money spent, outcome and the reason it was dropped.
+
+Trying every combination costs too much (6 models and 3 steps is 216 combinations), so the search goes in stages:
+
+1. Skip models whose key is not set (for example `ANTHROPIC_API_KEY`). This costs nothing.
+2. Screen: each model runs every step on a small set of scenarios (`--screen-size`, default 4, one per category). Models with errors, or with quality below min quality minus 0.15 (`--slack`, because 4 scenarios are noisy), are dropped.
+3. Mix: each kept model that beat the cheapest kept model is tried on draft, with the cheapest kept model doing analyse and check.
+4. Full: the kept candidates run on the whole set (`--limit` to cut it), cheapest first, at most 3 (`--finalists`). Answers from the screen are reused. The first one that reaches min quality wins, and the more expensive ones are not run.
+5. If none reaches the bar, the best quality is chosen, the command says so, and `selected.yaml` has `met_min_quality: false`.
+
+Quality is accuracy x (1 - hallucination rate). Key points are scored with `either` (keyword first, the judge model only on a keyword miss). The judge is `--judge`, default `PLAN_MODEL`. Cost uses the list prices in the config, so the cheapest choice is real even on free keys.
+
+Money: one budget ledger covers the whole search, judge calls included. Every call reserves its worst-case cost first, so the search never spends more than `--budget-usd`. Before a full run it estimates the cost from the screen and skips the run if it does not fit. If the budget runs out in the middle, the search stops, that row says `stopped`, and the best finished candidate is chosen. The CSV is saved after every run, so stopping with Ctrl+C keeps what was done.
+
+Dry run with no key and no tokens:
+
+```powershell
+python scripts\optimize.py --dry-run --min-quality 0.1
+```
+
+It points every model at a fake model server with the same prices and writes `reports/optimize_dry_run.csv` and `reports/selected_dry_run.yaml`. It never touches `config/selected.yaml`. All fake models give the same answer, so the cheapest one wins.
+
+On the Groq free tier one topics-mode answer uses about 19,000 tokens, and each model allows 8,000 tokens a minute and about 200,000 a day, so I run a small search:
+
+```powershell
+python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-size 2 --limit 6 --finalists 2 --budget-usd 1
+```
+
+Run it outside Docker, because Docker mounts `config` read-only.
+
+My result: ___
