@@ -43,11 +43,14 @@ Done:
 - Chunks are cut from the OCR-repaired text, 800 characters with 150 overlap (2146 chunks). Several searches are merged by taking turns between queries. Prompt has 12 excerpts, analyse may write up to 8 queries, `AS_OF_DATE` sets the date in prompts.
 - Draft prompt asks for one rule per plan item, grouped by who must act, exact numbers, and which document won a conflict. Saved answers keep the analyse queries and the pages sent to the model.
 - Analyse step gets a document outline (`data/outline.json` plus the registry, about 690 tokens, every phrase checked against its document by a test) and returns up to 6 topics with 1 or 2 queries each. Analyse runs on gpt-oss-120b in the example config.
-- `PLAN_MODE=topics` (or `--mode topics`): one search and one small draft call per topic, results merged, repeated items dropped. A budget cap mid-way skips the remaining topics and returns what was drafted. `single` is still the default in the code.
+- `PLAN_MODE=topics` (or `--mode topics`): one search and one small draft call per topic, results merged, repeated items dropped. A budget cap mid-way skips the remaining topics and returns what was drafted. `single` was the default until 10 Dec, now `topics` is.
 - Eval runner retries connection errors, timeouts, 429 and 5xx (3 attempts). Scoring unchanged.
 - `retrieval_recall.py --queries FILE --mode single|topics` measures recall for hand-written query sets.
 - First real topics-mode run (3 scenarios): judge accuracy 0.50 (120b judge) against 0.37 for draft only, hallucination 0.02. See Results.
-- 572 tests pass.
+- Topics mode is now the default (`PLAN_MODE` unset means topics; `PLAN_MODE=single` for the old one-call draft). `.env.example`, README and 7 tests updated. The load test now makes 4 calls per request (100 in run 1 instead of 75).
+- `scripts/optimize.py` (logic in `app/optimize.py`): staged model search that writes `config/selected.yaml` and `reports/optimize.csv`. Skips models without a key, screens each model on all steps on a small set (one scenario per category), tries mixes (better model on draft, cheapest kept model on analyse and check), runs the full set on at most 3 finalists cheapest first and stops at the first that meets min quality. Falls back to the best quality and says so. One budget ledger for the whole search, judge calls included, so it never spends more than `--budget-usd`. `--dry-run` runs it on a fake model server with real prices.
+- `run_eval` takes a `ledger`, so eval calls can be capped by a budget.
+- 588 tests pass.
 
 
 ## Document findings
@@ -94,9 +97,14 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Recall is measured with the exact expected sentence, which may also appear in another document (doc 11 repeats docs 03 and 05). A page that says the same rule in other words counts as a miss, so recall is a lower bound.
 - The outline is hand-picked phrases from headings and distinctive terms, not generated, because automatic phrase extraction from these PDFs was mostly noise ("limited page", "nse invg"). A test proves each phrase is in its document.
 - Topics mode: 5 excerpts per topic, an excerpt is never given to two topics, at most 6 topics, 2,048 output tokens per topic call. Per call about 1,800 prompt tokens plus 2,048 reserved output, so two calls a minute fit in 8,000 TPM.
-- Topics mode becomes the default (decided 9 Dec after the 3-scenario run: judge 0.50 vs 0.37, hallucination 0.02). It costs about 4 times as much ($0.008 per answer) and is slow on the free tier, but the gain is clear. Not yet changed in the code.
+- Topics mode becomes the default (decided 9 Dec after the 3-scenario run: judge 0.50 vs 0.37, hallucination 0.02). It costs about 4 times as much ($0.008 per answer) and is slow on the free tier, but the gain is clear. Changed in the code on 10 Dec.
 - When two documents or paragraphs disagree and neither is clearly newer, the draft prompt says to put the point in open_questions and name both.
 - Real numbers use the 120b judge. The 20b judge was too harsh on the same answers (0.35 vs 0.50).
+
+- Optimize searches in stages instead of every combination. 6 models and 3 steps would be 216 combinations, each run on 20 scenarios. Screening uses one scenario per category so a small set still covers plan, not-allowed, unsettled and amended cases. The floor for the screen is min quality minus 0.15 because 4 scenarios are noisy. Mixes only pair each better model with the cheapest kept model (my first version paired every two models and tried 15 mixes for 6 models; now at most 5). Full runs go cheapest first and stop at the first winner, so expensive models are only paid for when the cheap ones fail.
+- Selection uses answer cost per scenario (from list prices). The budget check for a full run uses money spent per answer including judge calls, times 1.25.
+- `selected.yaml` keeps only `steps:` for the code, plus an `optimize:` block for people (quality, cost, date, met_min_quality). The loader ignores the extra block.
+- The eval inside optimize has no fallback model, so a failing model shows up as errors instead of being hidden by another model.
 
 
 ## Results so far
@@ -197,13 +205,12 @@ Record every wrong or invented answer here with how it was caught and what chang
 
 ## Next
 
-1. Make topics mode the default (`PLAN_MODE`, `.env.example`, README). Decided, not yet changed in the code.
-2. Optional: full 20-scenario topics run with the 120b judge. On the free tier it does not fit in one day's token limit, so run it in two halves on different days.
-3. `optimize` with a budgeted search, writing `config/selected.yaml` and `reports/optimize.csv`: screen candidate models per step on a small subset, run the full eval only for the best few, use `--points either` and quality as the target, and the budget ledger for its spend cap.
-4. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
-5. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
-6. Frontend: one plain HTML page served by the API (scenario box, plan with quotes, not-allowed list, open questions, cost and latency).
-7. Hygiene: pinned requirements, start without keys and `/health`, fresh-clone test of the README.
-8. 2-page write-up PDF with the sections the assignment asks for (use the load test numbers, the topics-mode results and the failure log), README polish, optional screen recording.
-9. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-10. Confirm the exact deadline time on 13 December, ideally in writing from HR.
+1. Run optimize on Groq: `python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-size 2 --limit 6 --finalists 2 --budget-usd 1`. Commit `config/selected.yaml` and `reports/optimize.csv`, then add the result to Results.
+2. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
+3. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
+4. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
+5. Frontend: one plain HTML page served by the API (scenario box, plan with quotes, not-allowed list, open questions, cost and latency).
+6. Hygiene: pinned requirements, start without keys and `/health`, fresh-clone test of the README.
+7. 2-page write-up PDF with the sections the assignment asks for (load test numbers, topics-mode results, optimize result, failure log), README polish, optional screen recording.
+8. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
+9. Confirm the exact deadline time on 13 December, ideally in writing from HR.
