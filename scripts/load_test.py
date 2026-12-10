@@ -159,7 +159,7 @@ def main(argv=None):
         big = mock_model("mock-gpt-oss-120b", big_server, BIG_PRICE, rpm=30, tpm=60000)
         small = mock_model("mock-gpt-oss-20b", small_server, SMALL_PRICE, rpm=30, tpm=40000)
         flaky = mock_model("mock-flaky", flaky_server, BIG_PRICE, rpm=600, tpm=None, timeout_s=1.0, fallback=big.id)
-        print(f"Run 1: {REQUESTS} parallel requests, 3 model calls each, 30 requests per {per_window(args.window_s)} "
+        print(f"Run 1: {REQUESTS} parallel requests, 4 model calls each (analyse, 2 topic drafts, check), 30 requests per {per_window(args.window_s)} "
               f"per model like the Groq free tier, token limits scaled up so the run stays short")
         first = normal_run(big, small, resources, args.window_s)
         print_common(first, args.window_s)

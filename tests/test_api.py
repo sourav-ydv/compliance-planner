@@ -42,7 +42,7 @@ def test_happy_path_shape(client, mock_llm):
     assert usage["input_tokens"] > 0 and usage["output_tokens"] > 0 and usage["cost_usd"] > 0
     assert usage["latency_ms"] >= 0
     assert [(m["step"], m["model"], m["status"]) for m in usage["models"]] == [
-        ("analyse", "m1", "ok"), ("draft", "m1", "ok"), ("check", "m1", "ok")]
+        ("analyse", "m1", "ok"), ("draft 1", "m1", "ok"), ("check", "m1", "ok")]
     assert usage["input_tokens"] == sum(m["input_tokens"] for m in usage["models"])
     assert usage["cost_usd"] == pytest.approx(sum(m["cost_usd"] for m in usage["models"]), abs=1e-5)
     assert data["citation_counts"] == {"verified": 2, "fixed": 0, "rejected": 0, "removed": 0}

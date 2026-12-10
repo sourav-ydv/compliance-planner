@@ -433,7 +433,7 @@ def pick_top_k(top_k=None):
 
 
 def pick_mode(mode=None):
-    value = (mode or os.environ.get("PLAN_MODE") or "single").strip()
+    value = (mode or os.environ.get("PLAN_MODE") or "topics").strip()
     if value not in MODES:
         raise ConfigError(f"PLAN_MODE must be one of {list(MODES)}, got {value!r}")
     return value

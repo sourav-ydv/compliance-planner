@@ -175,7 +175,7 @@ def test_single_mode_uses_every_topic_query(mock_llm, make_cfg, resources):
 
 def test_pick_mode(monkeypatch):
     monkeypatch.delenv("PLAN_MODE", raising=False)
-    assert pick_mode() == "single" and pick_mode("topics") == "topics"
+    assert pick_mode() == "topics" and pick_mode("single") == "single"
     monkeypatch.setenv("PLAN_MODE", "topics")
     assert pick_mode() == "topics"
     monkeypatch.setenv("PLAN_MODE", "both")

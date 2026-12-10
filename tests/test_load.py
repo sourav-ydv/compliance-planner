@@ -44,7 +44,7 @@ def test_all_25_answered_within_limits(first):
 
 
 def test_ledger_total_matches_request_costs(first):
-    assert first["ledger"]["calls"] == 75
+    assert first["ledger"]["calls"] == 100
     assert first["ledger"]["spent_usd"] == pytest.approx(first["request_costs"], abs=1e-6)
 
 

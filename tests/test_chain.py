@@ -44,7 +44,7 @@ def test_full_chain_calls_three_steps_in_order(mock_llm, make_cfg, resources):
 
 def test_analyse_queries_reach_the_threshold_page(mock_llm, make_cfg, resources):
     mock_llm.reply = good_chain()
-    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
+    run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", mode="single")
     prompt = draft_prompt(mock_llm)
     assert OPS_PAGE in prompt
     assert "Topics to cover:\n- registration threshold" in prompt
@@ -167,7 +167,7 @@ def test_budget_too_small_for_anything_calls_nothing(mock_llm, make_cfg, resourc
                                         ("draft,check", ["draft", "check"])])
 def test_ablation_switch(mock_llm, make_cfg, resources, steps, seen):
     mock_llm.reply = good_chain()
-    result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps=steps)
+    result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08", steps=steps, mode="single")
     assert steps_seen(mock_llm) == seen
     assert [s["step"] for s in result.steps] == seen
 
