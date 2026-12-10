@@ -42,7 +42,7 @@ Every quote in an answer is checked against the text of the cited page (`app/ver
     python scripts/ingest.py
     pytest -q
 
-Expected: `618 passed` in about 2 to 3 minutes. No key and no internet are needed, every model call goes to the mock server.
+Expected: `633 passed` in about 2 to 3 minutes. No key and no internet are needed, every model call goes to the mock server.
 
 ## Searching the documents
 
@@ -392,6 +392,26 @@ python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-
 Run it outside Docker, because Docker mounts `config` read-only.
 
 My result (Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so selected.yaml says met_min_quality is false. No free model reached 0.8, and 6 scenarios is a small sample.
+
+### When optimize says errors=N
+
+Optimize now prints one line per scenario while it runs, and the real error for any scenario that fails:
+
+```
+  ex3_unregistered_fintech_shared_key: ERROR LLMRateLimited: 429 rate limited: ... tokens per day (TPD): Limit 200000, Used 199500 ...
+    draft 1 failed: LLMRateLimited: 429 rate limited: ...
+    draft 2 skipped: skipped: daily limit reached
+```
+
+The same details go to `reports/optimize_errors.csv` (candidate, stage, scenario, error type, message, which step failed). `reports/optimize.csv` has two new columns, `tokens` and `failed_scenarios`.
+
+Rules I added after a run where 3 of 6 scenarios failed:
+
+- A run with failed scenarios gets outcome `errors` and is never chosen over a run without errors.
+- If the best run still has errors, `config/selected.yaml` is not overwritten when a valid one already exists. If none exists it is written with `errors: N` and a warning.
+- Failed scenarios are run again in the full stage instead of being reused from the screen.
+- A 429 that says "per day" (Groq's daily token limit) is not retried and stops the search, because waiting 30 s cannot fix it. A 429 that asks to wait more than 30 s is not retried either.
+- At the end optimize prints the tokens used per model. On the Groq free tier each model has 200,000 tokens per day, and one topics-mode answer with the 120b on every step uses about 20,000, so one optimize run of 6 scenarios uses most of a day.
 
 ## Quote repair
 
