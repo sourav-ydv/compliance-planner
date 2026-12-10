@@ -53,6 +53,13 @@ class RateLimiter:
             self.waited_s += waited
         return waited
 
+    def settle(self, reserved, actual):
+        with self.lock:
+            for i in range(len(self.used) - 1, -1, -1):
+                if self.used[i][1] == reserved:
+                    self.used[i] = (self.used[i][0], actual)
+                    return
+
     def enter(self):
         if self.slots:
             self.slots.acquire()

@@ -105,3 +105,11 @@ def test_limiters_keep_one_limiter_per_model():
     stats = limiters.stats()
     assert set(stats) == {"a", "b"}
     assert stats["a"]["limit_requests_per_minute"] == 7 and stats["a"]["limit_tokens_per_minute"] == 900
+
+
+def test_settle_swaps_the_reserve_for_real_use():
+    lim, clock = limiter(tpm=8000)
+    lim.acquire(5000)
+    lim.settle(5000, 1200)
+    assert lim.acquire(5000) == 0
+    assert lim.acquire(5000) == 60
