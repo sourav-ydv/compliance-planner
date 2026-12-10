@@ -51,6 +51,14 @@ Done:
 - `scripts/optimize.py` (logic in `app/optimize.py`): staged model search that writes `config/selected.yaml` and `reports/optimize.csv`. Skips models without a key, screens each model on all steps on a small set (one scenario per category), tries mixes (better model on draft, cheapest kept model on analyse and check), runs the full set on at most 3 finalists cheapest first and stops at the first that meets min quality. Falls back to the best quality and says so. One budget ledger for the whole search, judge calls included, so it never spends more than `--budget-usd`. `--dry-run` runs it on a fake model server with real prices.
 - `run_eval` takes a `ledger`, so eval calls can be capped by a budget.
 - 588 tests pass.
+- Quote repair (`app/quotefix.py`): when a citation fails `check_quote`, the pipeline looks for the quote in the excerpts the model saw (85% of words in order, same negation words, not much longer). If found, the citation gets the real document text, document and page, and is checked again. Counted as `repaired`. Page numbers written as text are read as numbers, and the same quote twice in one item is kept once. Draft prompt asks for quotes from one excerpt, 6 to 25 words, no "...". `scripts/quote_repair_demo.py` shows it on the fake model server.
+- `requirements.txt` and `requirements-dev.txt` pin exact versions (direct dependencies only), tested on Python 3.11 in a fresh clone.
+- `GET /health` returns `{"status": "ok"}` without loading the config. `/v1/usage` works with no key. A missing key gives a clean 503 `missing_api_key` instead of a 500.
+- With no `config/models.yaml` and no `PLAN_MODELS_FILE`, the API and scripts use `config/models.example.yaml`. `.env.example` leaves `PLAN_MODELS_FILE` empty for that reason.
+- docker compose healthcheck calls `/health` and passes `PLAN_SELECTED_FILE`, `PLAN_STEPS`, `PLAN_MODE`, `PLAN_TOP_K`, `AS_OF_DATE` through.
+- Fresh-clone check (10 Dec, cloud, Python 3.11): clone, install, ingest (2146 chunks), tests pass, uvicorn with no key: `/health` 200, `/v1/usage` 200, `/v1/plan` 503 `missing_api_key`. Load test: 25/25 in all runs, ledger equals sum, tight budget never passed, fallback 25/25.
+- Write-up draft in `docs/writeup.md` and `docs/writeup.pdf` (2 pages A4). Numbers in [[...]] change after the next optimize run.
+- 618 tests pass.
 
 
 ## Document findings
@@ -103,6 +111,8 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Selection uses answer cost per scenario (from list prices). The budget check for a full run uses money spent per answer including judge calls, times 1.25.
 - `selected.yaml` keeps only `steps:` for the code, plus an `optimize:` block for people (quality, cost, date, met_min_quality). The loader ignores the extra block.
 - The eval inside optimize has no fallback model, so a failing model shows up as errors instead of being hidden by another model.
+- A near-miss quote is repaired from the excerpts instead of being dropped. The answer only ever shows text that passes `check_quote`, so this does not loosen the check. The repair refuses if negation words differ ("must" vs "must not"), if less than 85% of the quote's words match, or if the quote's words are spread over a much longer span (two sentences joined). `repaired` is reported on its own so the write-up can say how many quotes the model got wrong at first. I did not change the normaliser in `app/verify.py`: a test on 6,429 random verbatim spans from the chunks passed every time except 4 OCR-spaced fragments in doc 16 under 20 letters, so matching was not the bug.
+- Hallucination rate = rejected / (verified + fixed + repaired + rejected).
 
 
 ## Results so far
@@ -211,16 +221,18 @@ Record every wrong or invented answer here with how it was caught and what chang
 - `retrieval_recall.py --answers` on the topics-mode answers gave recall 0.05, but it reads the saved queries as one single-mode list and ignores the topics, so the number is not valid and is not quoted anywhere. Caught because it did not match the 0.50 judge accuracy. The valid offline topics number comes from `--queries ... --mode topics`.
 - Doc 11 page 42 para 8.3.2.2(3) says orders below the threshold "would require registration", while para (2) and doc 03 say "wouldn't". Caught while reading retrieval misses, then checked by eye. Not an extraction error. Kept as an open question; the prompt says to name both sides instead of picking one.
 - Optimize did not reach quality 0.8 (0.74 on 6 scenarios, 120b on all steps). Accuracy was 0.81 but hallucination was 0.08, so quality = 0.81 x 0.92. The 20b on all steps scored quality 0.26 and was dropped on the screen. Caught by the optimize summary. Next fix: look at which quotes the check step rejects or moves and tighten the draft or check prompt.
+- Optimize (6 scenarios, 120b) had hallucination 0.08, which kept quality at 0.74 under the 0.8 bar while accuracy was 0.81. Verbatim quotes always pass the checker (6,429 of 6,429 test spans longer than 20 letters), so the rejected quotes were the model's edits: changed or dropped words, a right sentence cited to the wrong document (doc 11 repeats doc 03), very short phrases, page as a string. Caught by the optimize summary and by testing the checker on real chunk text. Changed: quote repair from the excerpts, page-as-text fix, duplicate quotes counted once, stricter quote rule in the draft prompt. Result after the rerun: not measured yet.
+- Fresh-clone check: with no `config/models.yaml`, `GET /v1/usage` returned 500 `config_error`, and a request without a key returned 500 `config_error` like a broken config. Caught by cloning the repo and starting the server with no key. Fixed: the example config is used when `models.yaml` is missing, a missing key is its own error (503 `missing_api_key`), and `/health` never touches the config.
+- README compared `reports\answers_groq-gpt-oss-120b_draft.json`, but in topics mode (the default) the file ends in `_topics`, so the command pointed at a file that is never written. Caught by checking every README command against the scripts. Fixed in the README (`--mode single` in the example).
 
 
 ## Next
 
-1. Optimize run done (quality 0.74, target 0.8). The gap is hallucination 0.08: find which quotes get rejected or moved and fix the draft or check prompt.
-2. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
-3. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
-4. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14, never invent content of documents that are not provided.
-5. Frontend: one plain HTML page served by the API (scenario box, plan with quotes, not-allowed list, open questions, cost and latency).
-6. Hygiene: pinned requirements, start without keys and `/health`, fresh-clone test of the README.
-7. 2-page write-up PDF with the sections the assignment asks for (load test numbers, topics-mode results, optimize result, failure log), README polish, optional screen recording.
-8. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-9. Confirm the exact deadline time on 13 December, ideally in writing from HR.
+1. Rerun optimize with quote repair (120b only, 6 scenarios), then update the result in README, NOTES and the [[...]] numbers in `docs/writeup.md`, and rebuild the PDF.
+2. Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
+3. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
+4. Fix the "run on the broker's servers" rule being applied to the wrong actor. Held-out scenarios.
+5. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14.
+6. Frontend: one plain HTML page served by the API.
+7. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
+8. Final: fresh clone on my own Windows machine, submit the repo link and `docs/writeup.pdf`.
