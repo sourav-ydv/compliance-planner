@@ -2,7 +2,7 @@
 
 Turns a business scenario about algorithmic trading in India into a compliance plan, backed by citations from SEBI and NSE documents.
 
-Status: all parts of the assignment are built. Write-up: `docs/writeup.pdf`.
+Status: all parts of the assignment are built, and I submitted it on 11 Dec 2026. Small fixes after that are listed in NOTES.md. Write-up: `docs/writeup.pdf`.
 
 ## Setup
 
@@ -27,7 +27,7 @@ Some phrases in the PDFs are pasted in as small images, so the text extractor sk
 
 ## Which document wins
 
-data/registry.json records every document's date, authority and status, and how the documents relate (amends, replaces, clarifies). Where two documents disagree, the later amending document wins, SEBI ranks above NSE, and NSE circulars win over the FAQ.
+data/registry.json records every document's date, authority and status, and how the documents relate (amends, replaces, clarifies). Where two documents disagree, the later amending document wins, SEBI ranks above NSE, and NSE circulars win over the FAQ. Doc 16 is marked `uncertain`, see Tricky documents.
 
 ## Checking citations
 
@@ -46,13 +46,13 @@ With the venv active, from the repo root:
     python scripts/ingest.py
     pytest -q
 
-Expected: `745 passed`. The full run takes about 7 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
+Expected: `771 passed`. The full run takes about 10 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
 
 `pip install -e client` installs the Python client in editable mode, so the client tests use the code in `client/`.
 
 ## Searching the documents
 
-`app/retrieve.py` is a BM25 search I wrote by hand. It gives each chunk a score based on the query words it contains. Rare words count more, and very long chunks are damped. Then the score is multiplied by a factor from `data/registry.json`: in force 1.0, partly amended 0.9, superseded 0.3. Old documents go down the list but are not deleted. Each hit also lists the newer documents that amend or replace it (`changed_by`).
+`app/retrieve.py` is a BM25 search I wrote by hand. It gives each chunk a score based on the query words it contains. Rare words count more, and very long chunks are damped. Then the score is multiplied by a factor from `data/registry.json`: in force 1.0, partly amended 0.9, uncertain 0.6, superseded 0.3. Old documents go down the list but are not deleted. Each hit also lists the newer documents that amend or replace it (`changed_by`).
 
 ## Model configuration
 
@@ -271,6 +271,16 @@ Load test (mock models, no key needed, about 3 minutes):
 
 It sends 25 parallel requests three times (topics mode, so 4 model calls per request: analyse, 2 topic drafts, check): normal limits, a tight total budget, and a draft model that only returns 429s, timeouts and 500s. My run: 25 of 25 answered within limits, the ledger matched the sum of request costs exactly, the tight budget was never passed (7 answered, 18 got a clean 402), and the fallback model answered all 25 in the third run.
 
+### Output tokens per minute (Qwen on Groq)
+
+On Groq the Qwen model has a second limit: about 1,000 output tokens per minute. A single call that asks for more than that (`max_output_tokens: 4096`) is refused with a 429 "Request too large". So a model can now set `output_tokens_per_minute` under `limits`:
+
+```yaml
+limits: {requests_per_minute: 30, tokens_per_minute: 8000, output_tokens_per_minute: 1000, max_output_tokens: 900}
+```
+
+If `max_output_tokens` is bigger than `output_tokens_per_minute`, the config loader lowers it to the limit, because one call can never ask for more than the whole minute allows. The example config uses 900 for Qwen to leave a little room. The limiter in the API and the pacer in the eval runner both count the requested output tokens in the same 60-second window and wait before a call that would go over. After the call they swap the reservation for the real output count. With 900 per call, Qwen runs about one draft per minute, so a topics-mode scenario on Qwen is slow, and long drafts can get cut off at 900 tokens.
+
 ## Checking the scoring
 
 The eval checks each key point with keywords. That is fast and free, but it can miss an answer that says the same thing in other words, and it can pass an answer that only uses a common word like "registered".
@@ -358,6 +368,16 @@ In the topics run, `either` scoring gave 0.65, quality (judge) was 0.49, 100 quo
 
 Topics mode makes about 8 calls per answer instead of 2 or 3, so it costs about 4 times as much. The model time is about 30 s per answer, but on Groq's free tier (8,000 tokens per minute) the runner also waits about 557 s for every 3 scenarios, which is not counted in latency.
 
+## Tricky documents
+
+Three documents need extra care, and `data/registry.json` says so.
+
+- Doc 16 (SEBI trading software chapter) is a tracked-changes copy. Old and new text are mixed, so it is not clear what is in force. Its status is `uncertain`: it ranks a bit lower in search (0.6) and every excerpt from it says so. The prompt says to cite it only with "status uncertain", and to turn a point into an open question when doc 16 is the only source.
+- Docs 13 and 14 (RA regulations) have footnotes that quote the old text of a rule ("Prior to its substitution, regulation 7 read as under ..."). Both have a `note` in the registry that goes into the excerpt header, and the prompt says never to cite old footnote text as the current rule. Doc 13 is superseded by doc 14.
+- Hosting: all strategies, also those of empanelled algo providers, must run on the broker's servers (doc 05 para 14, doc 11 para 8.4.8.16). The only exception is a tech-savvy client who writes their own algo and hosts it at their end with a static IP (FAQ Q5, doc 12). The prompt says to apply each rule only to the actor it names.
+
+These are prompt rules, so they guide the model but do not force it. `tests/test_doc_handling.py` checks that the notes and rules reach the prompt and that every passage named above is real text in the documents.
+
 ## Choosing models (optimize)
 
 ```powershell
@@ -398,6 +418,8 @@ python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-
 Run it outside Docker, because Docker mounts `config` read-only.
 
 My result (10 Dec, Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so `config/selected.yaml` says `met_min_quality: false`. No free model reached 0.8, and 6 scenarios is a small sample. This is the official result and the committed `config/selected.yaml`.
+
+Screen on 11 Dec (Groq free): the 20b scored quality 0.33 and the Qwen model about 0.5, so the 120b is still the only model near the 0.8 target. Some Qwen calls in that run hit Groq's output token limit (see Output tokens per minute), so a clean Qwen rerun is still pending.
 
 Rerun with quote repair (11 Dec, 120b only, 6 scenarios): it was cut short by Groq's limit of 200,000 tokens per day for the 120b. Scenario 6 failed with a 429. The 5 scenarios that finished scored 0.71, 0.60, 0.65, 0.83 and 0.67, mean about 0.69. That is noisy and not better than 0.74, so I kept the 10 Dec result. Optimize did what it should: a run with errors does not overwrite a valid `selected.yaml`, so the file was left as it was.
 
@@ -503,4 +525,4 @@ Retrieval recall without any model:
 python scripts\retrieval_recall.py --scenarios eval\heldout.jsonl --point-pages eval\heldout_point_pages.json
 ```
 
-Scenario-only recall is 0.58 on the held-out set and 0.50 on the dev set (top_k 12).
+Scenario-only recall is 0.58 on the held-out set and 0.50 on the dev set (top_k 12). The held-out set has not been run on Groq yet (pending).
