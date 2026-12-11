@@ -50,21 +50,22 @@ Done:
 - Topics mode is now the default (`PLAN_MODE` unset means topics; `PLAN_MODE=single` for the old one-call draft). `.env.example`, README and 7 tests updated. The load test now makes 4 calls per request (100 in run 1 instead of 75).
 - `scripts/optimize.py` (logic in `app/optimize.py`): staged model search that writes `config/selected.yaml` and `reports/optimize.csv`. Skips models without a key, screens each model on all steps on a small set (one scenario per category), tries mixes (better model on draft, cheapest kept model on analyse and check), runs the full set on at most 3 finalists cheapest first and stops at the first that meets min quality. Falls back to the best quality and says so. One budget ledger for the whole search, judge calls included, so it never spends more than `--budget-usd`. `--dry-run` runs it on a fake model server with real prices.
 - `run_eval` takes a `ledger`, so eval calls can be capped by a budget.
-- 588 tests pass.
 - Quote repair (`app/quotefix.py`): when a citation fails `check_quote`, the pipeline looks for the quote in the excerpts the model saw (85% of words in order, same negation words, not much longer). If found, the citation gets the real document text, document and page, and is checked again. Counted as `repaired`. Page numbers written as text are read as numbers, and the same quote twice in one item is kept once. Draft prompt asks for quotes from one excerpt, 6 to 25 words, no "...". `scripts/quote_repair_demo.py` shows it on the fake model server.
 - `requirements.txt` and `requirements-dev.txt` pin exact versions (direct dependencies only), tested on Python 3.11 in a fresh clone.
 - `GET /health` returns `{"status": "ok"}` without loading the config. `/v1/usage` works with no key. A missing key gives a clean 503 `missing_api_key` instead of a 500.
 - With no `config/models.yaml` and no `PLAN_MODELS_FILE`, the API and scripts use `config/models.example.yaml`. `.env.example` leaves `PLAN_MODELS_FILE` empty for that reason.
 - docker compose healthcheck calls `/health` and passes `PLAN_SELECTED_FILE`, `PLAN_STEPS`, `PLAN_MODE`, `PLAN_TOP_K`, `AS_OF_DATE` through.
 - Fresh-clone check (10 Dec, cloud, Python 3.11): clone, install, ingest (2146 chunks), tests pass, uvicorn with no key: `/health` 200, `/v1/usage` 200, `/v1/plan` 503 `missing_api_key`. Load test: 25/25 in all runs, ledger equals sum, tight budget never passed, fallback 25/25.
-- Write-up draft in `docs/writeup.md` and `docs/writeup.pdf` (2 pages A4). Numbers in [[...]] change after the next optimize run.
+- Write-up in `docs/writeup.md` and `docs/writeup.pdf` (2 pages A4, final). Numbers come from the 10 Dec optimize run, and it mentions the 11 Dec rerun and the daily token limit. The PDF is built from the markdown with python-markdown (to HTML, 8.9pt A4 style) and printed with Playwright Chromium. Page 2 is full, so any new text must replace old text.
 - Optimize shows the real error for every failed scenario: one progress line per scenario, `reports/optimize_errors.csv`, and `tokens` and `failed_scenarios` columns in `reports/optimize.csv`. A run with errors gets outcome `errors`, is never picked over a clean run, and never overwrites a valid `config/selected.yaml`. Failed scenarios are retried in the full stage.
 - Retries skip a 429 that says "per day" and any 429 that asks to wait more than 30 s. A daily-limit error stops the topic loop and the optimize search.
 - The eval pacer and the API rate limiter now book the tokens a call really used instead of prompt + max output. A 429 books nothing. Topic calls no longer queue at 2 per minute when they use about 2,500 tokens each.
 - Web page at `GET /`: `app/static/index.html`, `style.css`, `app.js`, served by FastAPI (`StaticFiles` on `/static`, `FileResponse` for `/`). Shows plan, not allowed, open questions with quotes, usage per step, readable errors (402, 422, 429, 502, 503 missing key, 504, no connection), optional max cost, Copy as JSON, Ctrl+Enter. No framework, no CDN, model text only through `textContent`.
 - Docker mock profile fixed: `api-mock` sets `PLAN_SELECTED_FILE: none`, because the committed `config/selected.yaml` names Groq models the mock config does not have.
 - Held-out eval set `eval/heldout.jsonl`: 10 new scenarios (4 plan, 2 not-allowed, 2 unsettled, 2 amended), ids start with `hx_`, written from documents and topics the dev set barely uses (docs 07, 08, 11 sections 5 and 13, 14, 15, 16). Every quote passes `check_quote`. `eval/heldout_point_pages.json` maps each key point to its pages for `retrieval_recall.py`. `tests/test_heldout.py` checks schema, mix, ids, in-force documents and every quote.
-- 742 tests pass.
+- Web page restyled: top bar with name, note and API docs link, favicon, numbered plan steps, quotes with document and page tags and a Copy button, not-allowed box with a rust left border, model calls folded under "Model calls", input panel sticky on desktop.
+- `requirements-dev.txt` (requirements.txt plus pytest). Test setup: `pip install -r requirements-dev.txt`, `pip install -e client`, `python scripts/ingest.py`, `pytest -q`.
+- 745 tests pass. A full run takes about 7 minutes on a fresh venv.
 
 
 ## Document findings
@@ -194,6 +195,8 @@ Optimize run (Groq free, 10 Dec, models 120b and 20b, screen 2 scenarios, full r
 
 Chosen: 120b on all steps. It does not meet min quality 0.8 (`met_min_quality: false` in `config/selected.yaml`). Spent $0.0785 of the $1 cap, no calls refused. The shortfall is hallucination, not accuracy: quality = 0.81 x 0.92. Six scenarios is a small sample.
 
+Optimize rerun with quote repair (11 Dec, 120b only, 6 scenarios): cut short by Groq's limit of 200,000 tokens per day for the 120b. Scenario 6 failed with a 429. The 5 finished scenarios scored 0.71, 0.60, 0.65, 0.83 and 0.67 (mean about 0.69). Noisy and not better than 0.74, so the 10 Dec result stays official. `config/selected.yaml` was not overwritten, as designed for a run with errors.
+
 Held-out set (10 scenarios): not run on Groq yet. Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
 
 
@@ -205,9 +208,9 @@ Deadline: Sunday 13 December 2026 (confirmed in the guidance meeting; the origin
 |---|---|
 | Tue 8 Dec | Done: retrieval, config loader, adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix, eval set and runner, client library, analyse and check steps, Docker |
 | Wed 9 Dec | Done: rate limiter, retries, fallback, cost caps, load test, scoring check, retrieval recall tool and fixes, document outline, per-topic drafting, eval retries, first topics-mode run |
-| Thu 10 Dec | Optional full 20-scenario topics run, then `optimize` |
-| Fri 11 Dec | Full 20-scenario run, held-out scenarios, frontend, document handling fixes |
-| Sat 12 Dec | Write-up PDF, README polish, fresh-clone test, pinned requirements, optional screen recording. Submit at night |
+| Thu 10 Dec | Done: `optimize` (quality 0.74), quote repair, pinned requirements, `/health`, fresh-clone check, write-up draft, optimize error handling, web page, held-out set |
+| Fri 11 Dec | Done: web page restyle, requirements-dev, optimize rerun (cut short by the daily limit), final README, NOTES and write-up |
+| Sat 12 Dec | Last checks, optional screen recording, submit |
 | Sun 13 Dec | Buffer only |
 
 ## Failure log
@@ -238,22 +241,19 @@ Record every wrong or invented answer here with how it was caught and what chang
 - `retrieval_recall.py --answers` on the topics-mode answers gave recall 0.05, but it reads the saved queries as one single-mode list and ignores the topics, so the number is not valid and is not quoted anywhere. Caught because it did not match the 0.50 judge accuracy. The valid offline topics number comes from `--queries ... --mode topics`.
 - Doc 11 page 42 para 8.3.2.2(3) says orders below the threshold "would require registration", while para (2) and doc 03 say "wouldn't". Caught while reading retrieval misses, then checked by eye. Not an extraction error. Kept as an open question; the prompt says to name both sides instead of picking one.
 - Optimize did not reach quality 0.8 (0.74 on 6 scenarios, 120b on all steps). Accuracy was 0.81 but hallucination was 0.08, so quality = 0.81 x 0.92. The 20b on all steps scored quality 0.26 and was dropped on the screen. Caught by the optimize summary. Next fix: look at which quotes the check step rejects or moves and tighten the draft or check prompt.
-- Optimize (6 scenarios, 120b) had hallucination 0.08, which kept quality at 0.74 under the 0.8 bar while accuracy was 0.81. Verbatim quotes always pass the checker (6,429 of 6,429 test spans longer than 20 letters), so the rejected quotes were the model's edits: changed or dropped words, a right sentence cited to the wrong document (doc 11 repeats doc 03), very short phrases, page as a string. Caught by the optimize summary and by testing the checker on real chunk text. Changed: quote repair from the excerpts, page-as-text fix, duplicate quotes counted once, stricter quote rule in the draft prompt. Result after the rerun: not measured yet.
+- Optimize (6 scenarios, 120b) had hallucination 0.08, which kept quality at 0.74 under the 0.8 bar while accuracy was 0.81. Verbatim quotes always pass the checker (6,429 of 6,429 test spans longer than 20 letters), so the rejected quotes were the model's edits: changed or dropped words, a right sentence cited to the wrong document (doc 11 repeats doc 03), very short phrases, page as a string. Caught by the optimize summary and by testing the checker on real chunk text. Changed: quote repair from the excerpts, page-as-text fix, duplicate quotes counted once, stricter quote rule in the draft prompt. Result after the rerun: not measured cleanly, the 11 Dec rerun hit the daily token limit (see below).
 - Fresh-clone check: with no `config/models.yaml`, `GET /v1/usage` returned 500 `config_error`, and a request without a key returned 500 `config_error` like a broken config. Caught by cloning the repo and starting the server with no key. Fixed: the example config is used when `models.yaml` is missing, a missing key is its own error (503 `missing_api_key`), and `/health` never touches the config.
 - README compared `reports\answers_groq-gpt-oss-120b_draft.json`, but in topics mode (the default) the file ends in `_topics`, so the command pointed at a file that is never written. Caught by checking every README command against the scripts. Fixed in the README (`--mode single` in the example).
 - Optimize rerun on 10 Dec (120b only, 6 scenarios) printed quality 0.27 with errors=3 and took about 45 minutes. The screen on 2 scenarios had been fine (0.46). The cause was not visible because optimize only printed a count. Most likely cause, from the code and the numbers: Groq's free tier gives each model 200,000 tokens per day, one topics-mode answer on the 120b uses about 20,000 tokens, and the morning optimize run had already used about 130,000 on the same model. The 429 said "tokens per day" with a wait of many minutes, but the retry code capped the wait at 30 s and tried 3 times per call, for analyse and each of 6 topic calls, so each failing scenario wasted about 6 minutes before it was scored 0. Caught by the errors=3 line and by reproducing it on the mock server (old code: 240 s of retry and pacing waits for one scenario, new code: 0 s and the real message). Changed: per-scenario error lines and an errors CSV, no retry for daily limits or long waits, errored runs never chosen and never written over a valid selected.yaml, pacer books real tokens. Confirm with the next run: `reports/optimize_errors.csv` shows the exact message.
 
 - The Docker mock profile returned 500 `config_error` after `config/selected.yaml` was committed: the mock API loaded it and found `groq-gpt-oss-120b`, which is not in `config/models.mock.yaml`. Caught while testing the web page against the mock setup. Fixed by pointing `PLAN_SELECTED_FILE` at a file that does not exist (`none`) in the `api-mock` service.
+- Optimize rerun on 11 Dec (120b only, 6 scenarios, with quote repair) was cut short by Groq's 200,000 tokens per day limit: scenario 6 failed with a 429 that said tokens per day. The 5 finished scenarios scored 0.71, 0.60, 0.65, 0.83, 0.67, mean about 0.69, which is noise and not better than 0.74. Caught by the new per-scenario error line. This time the fixes worked: no wasted retries on the daily limit, and the errored run did not overwrite `config/selected.yaml`. Lesson: on the free tier one 6-scenario run on the 120b is about all one day allows, so a clean before/after for quote repair needs its own day with no other 120b calls.
 - The max cost box on the web page used `step="0.001"`, so the browser silently refused to submit 0.00001 (not a multiple of the step) and nothing happened. Caught by the headless browser test of the 402 case. Fixed with `step="any"`.
 
 
 ## Next
 
-1. Rerun optimize with quote repair (120b only, 6 scenarios) once Groq's 24-hour token window has cleared (Fri morning), without running other 120b evals that day; then update the result in README, NOTES and the [[...]] numbers in `docs/writeup.md`, and rebuild the PDF.
-2. Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
-3. Optional: full 20-scenario topics run with the 120b judge, in two halves on different days.
-4. Fix the "run on the broker's servers" rule being applied to the wrong actor.
-5. Run the held-out set on Groq in two halves on different days (`--out` names in the README), with the 120b judge, and fill in its result.
-6. Document handling from the reference guide: doc 16 tracked changes, footnote text in docs 13 and 14.
-7. Check the model names and prices in `config/models.example.yaml` against the provider pricing pages.
-8. Final: fresh clone on my own Windows machine, submit the repo link and `docs/writeup.pdf`.
+1. Send the repo link and `docs/writeup.pdf` to Nxtwave (aim Sat 12 Dec, 8 PM IST at the latest; 13 Dec is buffer only). Before that, run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
+2. Optional: fix the "run on the broker's servers" rule being applied to the wrong actor.
+3. Optional: document handling from the reference guide, doc 16 tracked changes and footnote text in docs 13 and 14.
+4. Optional, only if a free Groq day is left: run the held-out set and repeat the optimize rerun (each needs a full day of the 120b's 200,000 tokens).
