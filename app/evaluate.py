@@ -144,7 +144,8 @@ def quote_supports(claim, quote, weights):
 
 class Judge:
     def __init__(self, cfg, pacer=None, ledger=None, attempts=1, sleep=time.sleep):
-        self.cfg = replace(cfg, limits=replace(cfg.limits, max_output_tokens=JUDGE_MAX_TOKENS))
+        self.max_tokens = min(JUDGE_MAX_TOKENS, cfg.limits.output_tokens_per_minute or JUDGE_MAX_TOKENS)
+        self.cfg = replace(cfg, limits=replace(cfg.limits, max_output_tokens=self.max_tokens))
         self.pacer = pacer
         self.ledger = ledger
         self.attempts = attempts
@@ -163,9 +164,9 @@ class Judge:
 
     def ask(self, system, user):
         prompt_tokens = estimate_tokens(system + user)
-        tokens = prompt_tokens + JUDGE_MAX_TOKENS
+        tokens = prompt_tokens + self.max_tokens
         try:
-            reserved = self.ledger.reserve(self.cfg.cost(prompt_tokens, JUDGE_MAX_TOKENS)) if self.ledger else 0.0
+            reserved = self.ledger.reserve(self.cfg.cost(prompt_tokens, self.max_tokens)) if self.ledger else 0.0
         except BudgetExceeded:
             self.skipped += 1
             return None
@@ -185,21 +186,24 @@ class Judge:
 
     def call(self, system, user, tokens):
         if self.pacer:
-            self.pacer.wait_for(self.cfg, tokens)
+            self.pacer.wait_for(self.cfg, tokens, self.max_tokens)
         adapter = build_adapter(self.cfg)
         try:
             result = adapter.complete(system, user)
         except LLMError as e:
-            self.book(0 if isinstance(e, LLMRateLimited) else tokens)
+            if isinstance(e, LLMRateLimited):
+                self.book(0, 0)
+            else:
+                self.book(tokens, self.max_tokens)
             raise
         finally:
             adapter.close()
-        self.book(result.input_tokens + result.output_tokens)
+        self.book(result.input_tokens + result.output_tokens, result.output_tokens)
         return result
 
-    def book(self, tokens):
+    def book(self, tokens, output_tokens):
         if self.pacer:
-            self.pacer.record(self.cfg, tokens)
+            self.pacer.record(self.cfg, tokens, output_tokens)
 
 
 def citation_supports(claim, quote, weights, judge=None):
@@ -297,27 +301,43 @@ def error_row(scenario, error):
 
 
 class TokenPacer:
-    def __init__(self, tokens_per_minute, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, tokens_per_minute, clock=time.monotonic, sleep=time.sleep, output_tokens_per_minute=None):
         self.limit = tokens_per_minute
+        self.output_limit = output_tokens_per_minute
         self.clock = clock
         self.sleep = sleep
         self.used = []
 
-    def in_window(self):
+    def drop_old(self):
         now = self.clock()
-        self.used = [(t, n) for t, n in self.used if now - t < WINDOW_S]
-        return sum(n for _, n in self.used)
+        self.used = [u for u in self.used if now - u[0] < WINDOW_S]
 
-    def wait_for(self, tokens):
+    def in_window(self):
+        self.drop_old()
+        return sum(u[1] for u in self.used)
+
+    def output_in_window(self):
+        self.drop_old()
+        return sum(u[2] for u in self.used)
+
+    def too_full(self, tokens, output_tokens):
+        self.drop_old()
+        if not self.used:
+            return False
+        if self.limit and self.in_window() + tokens > self.limit:
+            return True
+        return bool(self.output_limit and self.output_in_window() + output_tokens > self.output_limit)
+
+    def wait_for(self, tokens, output_tokens=0):
         waited = 0.0
-        while self.limit and self.used and self.in_window() + tokens > self.limit:
+        while self.too_full(tokens, output_tokens):
             pause = WINDOW_S - (self.clock() - self.used[0][0])
             self.sleep(pause)
             waited += pause
         return waited
 
-    def record(self, tokens):
-        self.used.append((self.clock(), tokens))
+    def record(self, tokens, output_tokens=0):
+        self.used.append((self.clock(), tokens, output_tokens))
 
 
 class ModelPacers:
@@ -332,16 +352,17 @@ class ModelPacers:
     def pacer(self, cfg):
         if cfg.id not in self.pacers:
             limit = cfg.limits.tokens_per_minute if self.override is None else self.override
-            self.pacers[cfg.id] = TokenPacer(limit or None, self.clock, self.sleep)
+            output_limit = None if self.override == 0 else cfg.limits.output_tokens_per_minute
+            self.pacers[cfg.id] = TokenPacer(limit or None, self.clock, self.sleep, output_limit)
         return self.pacers[cfg.id]
 
-    def wait_for(self, cfg, tokens):
-        waited = self.pacer(cfg).wait_for(tokens)
+    def wait_for(self, cfg, tokens, output_tokens=0):
+        waited = self.pacer(cfg).wait_for(tokens, output_tokens)
         self.waited_s += waited
         return waited
 
-    def record(self, cfg, tokens):
-        self.pacer(cfg).record(tokens)
+    def record(self, cfg, tokens, output_tokens=0):
+        self.pacer(cfg).record(tokens, output_tokens)
         self.tokens[cfg.id] = self.tokens.get(cfg.id, 0) + tokens
 
 

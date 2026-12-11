@@ -187,28 +187,31 @@ class Chain:
         reserve = estimate_tokens(system + user) + max_tokens
         limiter = self.guard.limiter(cfg)
         if self.pacer:
-            self.pacer.wait_for(cfg, reserve)
+            self.pacer.wait_for(cfg, reserve, max_tokens)
         if limiter:
-            limiter.acquire(reserve)
+            limiter.acquire(reserve, max_tokens)
             limiter.enter()
         adapter = build_adapter(cfg)
         try:
             result = adapter.complete(system, user, max_tokens)
         except LLMError as e:
-            self.book(cfg, limiter, reserve, 0 if isinstance(e, LLMRateLimited) else reserve)
+            if isinstance(e, LLMRateLimited):
+                self.book(cfg, limiter, reserve, 0, 0)
+            else:
+                self.book(cfg, limiter, reserve, reserve, max_tokens)
             raise
         finally:
             adapter.close()
             if limiter:
                 limiter.leave()
-        self.book(cfg, limiter, reserve, result.input_tokens + result.output_tokens)
+        self.book(cfg, limiter, reserve, result.input_tokens + result.output_tokens, result.output_tokens)
         return result
 
-    def book(self, cfg, limiter, reserve, used):
+    def book(self, cfg, limiter, reserve, used, used_output):
         if self.pacer:
-            self.pacer.record(cfg, used)
+            self.pacer.record(cfg, used, used_output)
         if limiter:
-            limiter.settle(reserve, used)
+            limiter.settle(reserve, used, used_output)
 
     def count_retry(self, name, step):
         self.entry(name, step)["retries"] += 1

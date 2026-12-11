@@ -6,9 +6,10 @@ WINDOW_S = 60.0
 
 class RateLimiter:
     def __init__(self, requests_per_minute, tokens_per_minute=None, max_concurrent=None, window_s=WINDOW_S,
-                 clock=time.monotonic, sleep=time.sleep):
+                 clock=time.monotonic, sleep=time.sleep, output_tokens_per_minute=None):
         self.rpm = requests_per_minute
         self.tpm = tokens_per_minute
+        self.otpm = output_tokens_per_minute
         self.window_s = window_s
         self.clock = clock
         self.sleep = sleep
@@ -17,47 +18,54 @@ class RateLimiter:
         self.used = []
         self.peak_requests = 0
         self.peak_tokens = 0
+        self.peak_output = 0
         self.waited_s = 0.0
 
     def drop_old(self, now):
-        self.used = [(t, n) for t, n in self.used if now - t < self.window_s]
+        self.used = [u for u in self.used if now - u[0] < self.window_s]
 
-    def fits(self, tokens):
+    def total(self, column):
+        return sum(u[column] for u in self.used)
+
+    def fits(self, tokens, output_tokens):
         if not self.used:
             return True
         if self.rpm and len(self.used) + 1 > self.rpm:
             return False
-        if self.tpm and sum(n for _, n in self.used) + tokens > self.tpm:
+        if self.tpm and self.total(1) + tokens > self.tpm:
+            return False
+        if self.otpm and self.total(2) + output_tokens > self.otpm:
             return False
         return True
 
-    def try_take(self, tokens):
+    def try_take(self, tokens, output_tokens=0):
         with self.lock:
             now = self.clock()
             self.drop_old(now)
-            if not self.fits(tokens):
+            if not self.fits(tokens, output_tokens):
                 return self.window_s - (now - self.used[0][0])
-            self.used.append((now, tokens))
+            self.used.append((now, tokens, output_tokens))
             self.peak_requests = max(self.peak_requests, len(self.used))
-            self.peak_tokens = max(self.peak_tokens, sum(n for _, n in self.used))
+            self.peak_tokens = max(self.peak_tokens, self.total(1))
+            self.peak_output = max(self.peak_output, self.total(2))
             return 0.0
 
-    def acquire(self, tokens):
+    def acquire(self, tokens, output_tokens=0):
         waited = 0.0
-        pause = self.try_take(tokens)
+        pause = self.try_take(tokens, output_tokens)
         while pause > 0:
             self.sleep(pause)
             waited += pause
-            pause = self.try_take(tokens)
+            pause = self.try_take(tokens, output_tokens)
         with self.lock:
             self.waited_s += waited
         return waited
 
-    def settle(self, reserved, actual):
+    def settle(self, reserved, actual, actual_output=0):
         with self.lock:
             for i in range(len(self.used) - 1, -1, -1):
                 if self.used[i][1] == reserved:
-                    self.used[i] = (self.used[i][0], actual)
+                    self.used[i] = (self.used[i][0], actual, actual_output)
                     return
 
     def enter(self):
@@ -72,6 +80,8 @@ class RateLimiter:
         with self.lock:
             return {"peak_requests_per_minute": self.peak_requests, "limit_requests_per_minute": self.rpm,
                     "peak_tokens_per_minute": self.peak_tokens, "limit_tokens_per_minute": self.tpm,
+                    "peak_output_tokens_per_minute": self.peak_output,
+                    "limit_output_tokens_per_minute": self.otpm,
                     "waited_s": round(self.waited_s, 3)}
 
 
@@ -88,7 +98,8 @@ class Limiters:
             if cfg.id not in self.by_model:
                 limits = cfg.limits
                 self.by_model[cfg.id] = RateLimiter(limits.requests_per_minute, limits.tokens_per_minute,
-                                                    limits.max_concurrent, self.window_s, self.clock, self.sleep)
+                                                    limits.max_concurrent, self.window_s, self.clock, self.sleep,
+                                                    limits.output_tokens_per_minute)
             return self.by_model[cfg.id]
 
     def stats(self):
