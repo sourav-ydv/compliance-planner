@@ -51,6 +51,12 @@ If a document is marked SUPERSEDED or AMENDED, use the document that replaces or
 If two documents disagree, the newer one in force wins. Say in that item's why which document you followed.
 If two documents or paragraphs disagree and neither is clearly newer, put the point in open_questions and name both
 documents and paragraphs in why_unclear.
+If a document is marked UNCERTAIN, do not treat it as a settled rule. Cite it only with "status uncertain" in that
+item's why, and if it is the only source for a point, put the point in open_questions and say its status is unclear.
+Follow the note in an excerpt's header. Never cite a footnote that gives the old text of a rule as the current rule.
+Apply each rule only to the actor it names. All strategies, including those of empanelled algo providers, must run
+on the broker's servers, so a vendor or provider hosting strategies on its own servers goes in not_allowed. The one
+exception is a tech-savvy client who writes their own algo: they host it at their own end with a static IP.
 Read every excerpt. Turn every obligation, condition, limit, deadline, penalty and record-keeping duty that applies to
 the scenario into its own plan item: one rule per item, never several rules merged into one. Keep numbers, dates,
 thresholds and amounts exactly as the document writes them.
@@ -240,6 +246,8 @@ def describe_hit(hit, files):
     line = f"[{files[hit.doc_id]} | page {hit.page} | status: {status}"
     if hit.changed_by:
         line += " | changed by: " + ", ".join(files[d] for d in hit.changed_by)
+    if hit.note:
+        line += " | note: " + hit.note
     return line + "]\n" + hit.text
 
 

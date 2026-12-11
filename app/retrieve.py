@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 K1 = 1.5
 B = 0.75
-STATUS_FACTOR = {"in_force": 1.0, "partly_amended": 0.9, "superseded": 0.3}
+STATUS_FACTOR = {"in_force": 1.0, "partly_amended": 0.9, "uncertain": 0.6, "superseded": 0.3}
 CHANGING_RELATIONS = {"amends", "replaces", "supplements"}
 MAX_PER_DOC = 5
 STOPWORDS = set("a an and are as at be by for from has have in is it of on or that the to was were will with".split())
@@ -29,6 +29,7 @@ class Hit:
     score: float
     status: str
     changed_by: list = field(default_factory=list)
+    note: str = ""
 
 
 class Retriever:
@@ -36,6 +37,7 @@ class Retriever:
         registry = registry or {"documents": [], "edges": []}
         self.chunks = chunks
         self.status = {d["id"]: d.get("status", "in_force") for d in registry["documents"]}
+        self.notes = {d["id"]: d.get("note", "") for d in registry["documents"]}
         self.changed_by = {}
         for edge in registry["edges"]:
             if edge["relation"] in CHANGING_RELATIONS:
@@ -86,7 +88,8 @@ class Retriever:
                 continue
             per_doc[chunk["doc_id"]] += 1
             hits.append(Hit(chunk["chunk_id"], chunk["doc_id"], chunk["page"], chunk["text"],
-                            round(score, 4), status, self.changed_by.get(chunk["doc_id"], [])))
+                            round(score, 4), status, self.changed_by.get(chunk["doc_id"], []),
+                            self.notes.get(chunk["doc_id"], "")))
             if len(hits) == k:
                 break
         return hits

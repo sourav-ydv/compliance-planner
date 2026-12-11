@@ -4,7 +4,8 @@ from pathlib import Path
 from app.textnorm import skeleton
 
 ROOT = Path(__file__).resolve().parent.parent
-STATUS_WORDS = {"in_force": "in force", "partly_amended": "partly amended", "superseded": "superseded"}
+STATUS_WORDS = {"in_force": "in force", "partly_amended": "partly amended", "uncertain": "status uncertain",
+                "superseded": "superseded"}
 
 
 def load_terms(path=None):
