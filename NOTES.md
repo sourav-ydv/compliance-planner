@@ -65,7 +65,10 @@ Done:
 - Held-out eval set `eval/heldout.jsonl`: 10 new scenarios (4 plan, 2 not-allowed, 2 unsettled, 2 amended), ids start with `hx_`, written from documents and topics the dev set barely uses (docs 07, 08, 11 sections 5 and 13, 14, 15, 16). Every quote passes `check_quote`. `eval/heldout_point_pages.json` maps each key point to its pages for `retrieval_recall.py`. `tests/test_heldout.py` checks schema, mix, ids, in-force documents and every quote.
 - Web page restyled: top bar with name, note and API docs link, favicon, numbered plan steps, quotes with document and page tags and a Copy button, not-allowed box with a rust left border, model calls folded under "Model calls", input panel sticky on desktop.
 - `requirements-dev.txt` (requirements.txt plus pytest). Test setup: `pip install -r requirements-dev.txt`, `pip install -e client`, `python scripts/ingest.py`, `pytest -q`.
-- 745 tests pass. A full run takes about 7 minutes on a fresh venv.
+- Doc handling: doc 16 is `uncertain` in `data/registry.json` (retrieval factor 0.6, "status: UNCERTAIN" plus a note in every excerpt header). Docs 13 and 14 carry a registry `note` about old-text footnotes. The draft prompt has three new rules: cite UNCERTAIN documents only with "status uncertain" and use open_questions when they are the only source; never cite a footnote with the old text of a rule; apply each rule only to the actor it names, with the hosting rule and its tech-savvy exception spelled out. `tests/test_doc_handling.py` (13 tests). Not yet checked on Groq.
+- Optional `limits.output_tokens_per_minute` per model. The config loader lowers `max_output_tokens` to it, and the API limiter and eval pacer both reserve the requested output tokens in the 60-second window. Example config: Qwen has 1,000 per minute and `max_output_tokens: 900`. `tests/test_output_limit.py` (13 tests). Not yet checked against real Groq.
+- Submitted to Nxtwave on 11 Dec 2026 (repo link and `docs/writeup.pdf`). Fixes pushed before the final deadline go to the same repo.
+- 771 tests pass. A full run takes about 10 minutes on my laptop.
 
 
 ## Document findings
@@ -86,7 +89,8 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Doc 15 (RA master circular) contradicts itself on advance fees: para 1.9(f) on page 14 allows up to one year (from the April 2025 relaxation circular), while the MITC on page 60 says "presently it is one quarter". Used as held-out scenario hx_un_ra_advance_fee.
 - Doc 11 (30 Apr 2026) para 13.6 requires empanelled ASPs to do an annual system, cyber and VAPT audit. Doc 10 (superseded) asked only for an annual system audit. Used as hx_am_asp_periodic_audit.
 - Doc 08 also rewrites undertaking paras 8, 9, 13 and 41 (algo providers only reach NSE through broker APIs; interim payments capped at 3-year average algo revenue) and deletes the brokerage-display declaration from the auditor certificate. Used as hx_am_algo_provider_undertaking.
-- Doc 16 says two-factor login for internet trading "may be implemented", so it is advisory there, not a rule.
+- Doc 16 is a tracked-changes (redline) copy: the contents page shows old and new page numbers run together ("1211", "1413") and clause numbers are jumbled ("1.3.3.10.1.2.3.7"). It is marked `uncertain`, not in force. It also says two-factor login for internet trading "may be implemented", so that part is advisory anyway.
+- Hosting rule, checked by reading: doc 05 para 14 (page 15) and doc 11 para 8.9 (page 52) say "all the strategies shall be run on the brokers servers"; doc 03 I(h) (page 6) and doc 11 para 8.4.8.16 (page 46) say all retail algos, including those of empanelled algo providers, are hosted on brokers' cloud servers. FAQ Q5 (page 2) and doc 12 (page 1) add the exception: a tech-savvy client hosts their own algo at their end with a static IP.
 
 ## Design decisions
 
@@ -128,6 +132,8 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - Before a call the pacer still checks prompt estimate + max output against the per-minute limit (Groq may count max_tokens when it admits a request). After the call it books what was really used.
 - The held-out set is for an honest final number. It was written after the pipeline and prompts were done and it is not used for tuning or by optimize. If I change a prompt because of a held-out miss, that scenario stops being held out and I say so.
 - Held-out topics were picked on purpose away from the dev set (no static IP, OPS or empanelment basics), so a good score cannot come from prompts shaped by the dev scenarios.
+- A document that is neither clearly in force nor clearly replaced gets status `uncertain` (factor 0.6) instead of being dropped, so it can still be found but the prompt marks it and pushes single-source points to open questions.
+- `output_tokens_per_minute` is optional. When it is set, `max_output_tokens` is clamped to it, because one call can never ask for more than the whole minute allows.
 - `run_eval.py` already had `--scenarios`, so no code change was needed. Always pass `--out` for held-out runs, because the default report name does not include the scenario file and would overwrite the dev report.
 
 
@@ -197,20 +203,22 @@ Chosen: 120b on all steps. It does not meet min quality 0.8 (`met_min_quality: f
 
 Optimize rerun with quote repair (11 Dec, 120b only, 6 scenarios): cut short by Groq's limit of 200,000 tokens per day for the 120b. Scenario 6 failed with a 429. The 5 finished scenarios scored 0.71, 0.60, 0.65, 0.83 and 0.67 (mean about 0.69). Noisy and not better than 0.74, so the 10 Dec result stays official. `config/selected.yaml` was not overwritten, as designed for a run with errors.
 
-Held-out set (10 scenarios): not run on Groq yet. Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
+Screen on 11 Dec (Groq free, 2 scenarios): gpt-oss-20b quality 0.33, Qwen (`qwen/qwen3.8-27b`) about 0.5. Some Qwen calls hit the output-tokens-per-minute limit, so the Qwen number is not clean. The 120b is still the only model near 0.8. The official result stays the 10 Dec run (quality 0.74, hallucination 0.08, 0.8 not reached).
+
+Held-out set (10 scenarios): not run on Groq yet (pending). Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
 
 
 ## Plan
 
-Deadline: Sunday 13 December 2026 (confirmed in the guidance meeting; the original email said 11 December). Aim to submit on Saturday night 12 December, with Sunday as buffer only.
+Deadline: Sunday 13 December 2026, 6 PM (confirmed in the guidance meeting; the original email said 11 December). Submitted to Nxtwave on 11 December. Improvements can still be pushed to the same repo until the deadline.
 
 | Date | Work |
 |---|---|
 | Tue 8 Dec | Done: retrieval, config loader, adapters, mock LLM server, pipeline, `POST /v1/plan`, Groq fix, eval set and runner, client library, analyse and check steps, Docker |
 | Wed 9 Dec | Done: rate limiter, retries, fallback, cost caps, load test, scoring check, retrieval recall tool and fixes, document outline, per-topic drafting, eval retries, first topics-mode run |
 | Thu 10 Dec | Done: `optimize` (quality 0.74), quote repair, pinned requirements, `/health`, fresh-clone check, write-up draft, optimize error handling, web page, held-out set |
-| Fri 11 Dec | Done: web page restyle, requirements-dev, optimize rerun (cut short by the daily limit), final README, NOTES and write-up |
-| Sat 12 Dec | Last checks, optional screen recording, submit |
+| Fri 11 Dec | Done: web page restyle, requirements-dev, optimize rerun (cut short by the daily limit), final README, NOTES and write-up, submitted to Nxtwave, doc handling (doc 16, footnotes, hosting rule), output tokens per minute limit |
+| Sat 12 Dec | Groq checks for the new prompt rules and Qwen, held-out run, optional screen recording, push fixes |
 | Sun 13 Dec | Buffer only |
 
 ## Failure log
@@ -225,7 +233,7 @@ Record every wrong or invented answer here with how it was caught and what chang
 - A verified quote was attached to a claim it does not support: the "basket orders" item in not_allowed cites a line that only says API orders count as algo orders. Caught by reading the output. `check_quote` proves a quote exists, not that it supports the claim, so the eval needs a claim-support check.
 - Eval baseline accuracy was only 0.36. Answers covered static IP, the undertaking, registration and the six-month audit, but missed the risk management system, the 5-year audit trail, 2FA and the 10 OPS value. One search with 6 excerpts cannot cover a broad scenario.
 - The unsupported-claim rate of 0.59 was probably too high: the word-overlap check flags honest paraphrases as well as real mismatches such as the basket orders item.
-- The model applied "all strategies must run on the broker's servers" (a rule about algo providers and black-box algos) to a broker whose client writes their own Python strategy, and then listed it as a conflict with the static IP undertaking. Caught by reading the answer. To fix: the prompt or check step must say who a rule applies to. Confirm on doc 05 page 15 who that rule covers.
+- The model applied "all strategies must run on the broker's servers" (a rule about algo providers and black-box algos) to a broker whose client writes their own Python strategy, and then listed it as a conflict with the static IP undertaking. Caught by reading the answer. Fixed on 11 Dec: the draft prompt now says to apply each rule only to the actor it names, and spells out that the hosting rule covers algo providers and vendors but not a tech-savvy client's own algo (FAQ Q5, doc 12). Not yet checked on Groq.
 - Several plan steps and both not-allowed items came back with no citation (for example the capital and margin step). Caught by the unsupported flag. The system marks them as unsupported and does not invent a quote.
 - Eval latency of about 45 s included waiting for Groq's token limit. A direct call took 8.5 s. Caught by comparing the two. Fixed: latency now leaves out the pacing wait (about 5 s).
 - First version of the budget ledger refused 22 of 25 requests under a budget that should fit about 10, because 25 calls in flight each held their worst-case reservation. Caught by the load test (run 2). Fixed: wait for calls in flight to finish and refuse only if spent plus the worst case is over.
@@ -250,10 +258,16 @@ Record every wrong or invented answer here with how it was caught and what chang
 - Optimize rerun on 11 Dec (120b only, 6 scenarios, with quote repair) was cut short by Groq's 200,000 tokens per day limit: scenario 6 failed with a 429 that said tokens per day. The 5 finished scenarios scored 0.71, 0.60, 0.65, 0.83, 0.67, mean about 0.69, which is noise and not better than 0.74. Caught by the new per-scenario error line. This time the fixes worked: no wasted retries on the daily limit, and the errored run did not overwrite `config/selected.yaml`. Lesson: on the free tier one 6-scenario run on the 120b is about all one day allows, so a clean before/after for quote repair needs its own day with no other 120b calls.
 - The max cost box on the web page used `step="0.001"`, so the browser silently refused to submit 0.00001 (not a multiple of the step) and nothing happened. Caught by the headless browser test of the 402 case. Fixed with `step="any"`.
 
+- Doc 16 was marked `in_force` in the registry, so the model could cite a tracked-changes draft as a settled rule, and doc 14 footnotes with the old regulation 7 text came into the prompt with nothing to say they were old. Caught while going through the reference guide's document traps. Changed: doc 16 is `uncertain` (lower rank, caveat in every excerpt), docs 13 and 14 have a footnote note, and the prompt has rules for both. Side effect: held-out scenarios hx_pl_electronic_contract_notes and hx_na_dma_cross_trades are built almost only on doc 16 and expect firm plan / not_allowed items, so they may now score lower when the model moves points to open questions. That is the intended behaviour, not a regression.
+- 11 Dec: a Groq run on Qwen (`qwen/qwen3.8-27b`) failed with 429 "Request too large ... output tokens per minute (OTPM): Limit 1000, Requested 1268" and then "Rate limit reached ... OTPM: Limit 1000, Used 667, Requested 475". Groq has a separate output-token limit for this model, and our config asked for 4,096 output tokens per call, so many topic drafts failed and one scenario errored. Caught from the error rows in the optimize/eval output. Fixed by adding `output_tokens_per_minute` to the config, clamping `max_output_tokens` to it, and making the limiter and the eval pacer wait for room in the output budget too.
+
 
 ## Next
 
-1. Send the repo link and `docs/writeup.pdf` to Nxtwave (aim Sat 12 Dec, 8 PM IST at the latest; 13 Dec is buffer only). Before that, run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
-2. Optional: fix the "run on the broker's servers" rule being applied to the wrong actor.
-3. Optional: document handling from the reference guide, doc 16 tracked changes and footnote text in docs 13 and 14.
-4. Optional, only if a free Groq day is left: run the held-out set and repeat the optimize rerun (each needs a full day of the 120b's 200,000 tokens).
+1. After the Groq daily limit resets (Sat 12 Dec morning), run 2 to 3 scenarios to check the new prompt rules: `python scripts\run_eval.py --limit 3`, plus na_vendor_offshore_servers, pl_broker_inhouse_algos and one doc 16 held-out scenario. Pending.
+2. Rerun the Qwen screen on Groq to confirm the output-token 429s are gone (slow, about one Qwen call per minute). Pending.
+3. Run the held-out set in two halves on different days (`--out`, see README). Pending.
+4. If not done yet, run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
+5. Optional: 5-minute screen recording on the Docker mock profile.
+6. Optional: a code check that rejects a doc 13 or 14 citation whose quote only appears in the footnote part of its page.
+7. Push all fixes before Sun 13 Dec, 6 PM, and fill in real numbers here when the Groq checks are done.
