@@ -6,7 +6,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 APIS = ("openai", "anthropic")
-LIMIT_NAMES = {"requests_per_minute", "max_concurrent", "timeout_s", "max_output_tokens", "tokens_per_minute"}
+LIMIT_NAMES = {"requests_per_minute", "max_concurrent", "timeout_s", "max_output_tokens", "tokens_per_minute",
+               "output_tokens_per_minute"}
 REASONING_EFFORTS = ("none", "default", "low", "medium", "high")
 STEP_NAMES = ("analyse", "draft", "check")
 
@@ -26,6 +27,7 @@ class Limits:
     timeout_s: float = 60.0
     max_output_tokens: int = 2048
     tokens_per_minute: int | None = None
+    output_tokens_per_minute: int | None = None
 
 
 @dataclass(frozen=True)
@@ -72,19 +74,25 @@ def parse_limits(raw, model_id):
     def get(name, minimum):
         return check_number(raw.get(name, getattr(default, name)), f"model '{model_id}' {name}", minimum)
 
+    output_per_minute = parse_per_minute(raw, "output_tokens_per_minute", model_id)
+    max_output = int(get("max_output_tokens", 1))
+    if output_per_minute:
+        max_output = min(max_output, output_per_minute)
     return Limits(
         requests_per_minute=int(get("requests_per_minute", 1)),
         max_concurrent=int(get("max_concurrent", 1)),
         timeout_s=float(get("timeout_s", 0.1)),
-        max_output_tokens=int(get("max_output_tokens", 1)),
-        tokens_per_minute=parse_tokens_per_minute(raw.get("tokens_per_minute"), model_id),
+        max_output_tokens=max_output,
+        tokens_per_minute=parse_per_minute(raw, "tokens_per_minute", model_id),
+        output_tokens_per_minute=output_per_minute,
     )
 
 
-def parse_tokens_per_minute(value, model_id):
+def parse_per_minute(raw, name, model_id):
+    value = raw.get(name)
     if value is None:
         return None
-    return int(check_number(value, f"model '{model_id}' tokens_per_minute", 1))
+    return int(check_number(value, f"model '{model_id}' {name}", 1))
 
 
 def parse_reasoning_effort(raw, model_id):

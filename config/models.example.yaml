@@ -25,7 +25,8 @@ models:
     model: qwen/qwen3.8-27b
     reasoning_effort: none
     price_per_million_tokens: {input: 0.80, output: 4.00}
-    limits: {requests_per_minute: 30, tokens_per_minute: 8000, max_concurrent: 5, timeout_s: 60, max_output_tokens: 4096}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000, output_tokens_per_minute: 1000, max_concurrent: 5,
+             timeout_s: 60, max_output_tokens: 900}
 
   - id: ollama-llama-3b
     api: openai
