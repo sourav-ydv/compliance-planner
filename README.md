@@ -10,9 +10,10 @@ Python 3.11 or newer.
 
     py -3.11 -m venv .venv
     .\.venv\Scripts\Activate.ps1
-    pip install -r requirements.txt -r requirements-dev.txt
+    pip install -r requirements-dev.txt
+    pip install -e client
 
-`requirements.txt` pins the exact versions I tested with (direct dependencies only). A fresh clone works with no key: `python scripts/ingest.py`, `pytest -q`, then `uvicorn app.api:app` and open http://localhost:8000/health.
+`requirements-dev.txt` installs `requirements.txt` plus pytest. `requirements.txt` pins the exact versions I tested with (direct dependencies only). A fresh clone works with no key: `python scripts/ingest.py`, `pytest -q`, then `uvicorn app.api:app` and open http://localhost:8000/health.
 
 ## Preparing the documents
 
@@ -38,11 +39,16 @@ Every quote in an answer is checked against the text of the cited page (`app/ver
 
 ## Running the tests
 
+With the venv active, from the repo root:
+
     pip install -r requirements-dev.txt
+    pip install -e client
     python scripts/ingest.py
     pytest -q
 
-Expected: `742 passed` in about 2 to 3 minutes. No key and no internet are needed, every model call goes to the mock server.
+Expected: `745 passed`. The full run takes about 7 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
+
+`pip install -e client` installs the Python client in editable mode, so the client tests use the code in `client/`.
 
 ## Searching the documents
 
@@ -391,7 +397,9 @@ python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-
 
 Run it outside Docker, because Docker mounts `config` read-only.
 
-My result (Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so selected.yaml says met_min_quality is false. No free model reached 0.8, and 6 scenarios is a small sample.
+My result (10 Dec, Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so `config/selected.yaml` says `met_min_quality: false`. No free model reached 0.8, and 6 scenarios is a small sample. This is the official result and the committed `config/selected.yaml`.
+
+Rerun with quote repair (11 Dec, 120b only, 6 scenarios): it was cut short by Groq's limit of 200,000 tokens per day for the 120b. Scenario 6 failed with a 429. The 5 scenarios that finished scored 0.71, 0.60, 0.65, 0.83 and 0.67, mean about 0.69. That is noisy and not better than 0.74, so I kept the 10 Dec result. Optimize did what it should: a run with errors does not overwrite a valid `selected.yaml`, so the file was left as it was.
 
 ### When optimize says errors=N
 
@@ -446,14 +454,18 @@ It sends 8 made-up citations (exact, one word dropped, wrong document, page as t
 
 The API also serves a small web page at http://localhost:8000/ (or http://localhost:8001/ for the Docker mock profile). It is three plain files in `app/static/` (`index.html`, `style.css`, `app.js`) with no framework, no build step and nothing loaded from the internet, so it works offline.
 
-Type a scenario or click one of the three examples (taken from `eval/scenarios.jsonl`), then press Make plan or Ctrl+Enter. The page calls `POST /v1/plan` and shows:
+The page has a top bar with the name, a short note that answers come only from the provided documents, and a link to the API docs. The browser tab shows a small icon (`app/static/favicon.svg`).
 
-- the plan steps, each with its quotes (document and page under each quote)
-- what is not allowed, with the alternative
+On the left is the input panel. Type a scenario or click one of the three examples (taken from `eval/scenarios.jsonl`), then press Make plan or Ctrl+Enter. On a desktop screen this panel stays in place while you scroll the results. On a phone it sits above them.
+
+The page calls `POST /v1/plan` and shows:
+
+- the plan as numbered steps, each with its quotes. Under each quote are two tags, the document and the page, and a Copy button that copies the quote with its source
+- what is not allowed, with the alternative, in a box with a rust-coloured left border so it stands out
 - open questions
-- usage: cost, time, tokens, citation counts and one row per model call
+- usage: cost, time, tokens and citation counts. The table with one row per model call is folded under "Model calls" and opens on click
 
-Max cost is optional and is sent as `max_cost_usd`. Copy as JSON copies the raw reply.
+A step with no verified quote shows "No verified citation". Max cost is optional and is sent as `max_cost_usd`. Copy as JSON copies the raw reply.
 
 Errors show a short title and what to do: a missing key names the variable to set, 402 says to raise the max cost, 429 says how long to wait, and a dead server says to start it. Model text is always shown with `textContent`, never as HTML.
 
