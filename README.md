@@ -526,3 +526,12 @@ python scripts\retrieval_recall.py --scenarios eval\heldout.jsonl --point-pages 
 ```
 
 Scenario-only recall is 0.58 on the held-out set and 0.50 on the dev set (top_k 12). The held-out set has not been run on Groq yet (pending).
+
+
+## Citation rules and diagnosis
+
+The draft model cites an excerpt by number. The code takes the document and page from that excerpt and checks the quote. If the quote is on another page that was sent, it is moved there. Quote repair fixes small copy mistakes but never a change to words like not, may, only, all or unless.
+
+A plan or not_allowed item with no valid quote left is moved to open_questions with the note "Not confirmed". Every rejected quote is saved in reports\answers_*.json under dropped. To see them, and which missed points were retrieval or draft misses:
+
+    python scripts\diagnose.py reports\answers_groq-gpt-oss-120b_analyse-draft-check_topics.json
