@@ -9,7 +9,8 @@ from tests.plan_replies import (GOOD_NOT_ALLOWED, GOOD_PLAN, SCENARIO, analysis_
 
 def write_config(tmp_path, mock_llm):
     model = {"id": "mock", "api": "openai", "base_url": mock_llm.url + "/v1", "api_key_env": "", "model": "fake",
-             "price_per_million_tokens": {"input": 1, "output": 2}, "limits": {"timeout_s": 2}}
+             "price_per_million_tokens": {"input": 1, "output": 2},
+             "limits": {"timeout_s": 2, "requests_per_minute": 600, "tokens_per_minute": 1_000_000}}
     path = tmp_path / "models.yaml"
     path.write_text(yaml.safe_dump({"models": [model]}), encoding="utf-8")
     return str(path)

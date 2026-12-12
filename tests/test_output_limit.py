@@ -24,6 +24,7 @@ def resources():
 
 def load_one(tmp_path, limits):
     p = tmp_path / "m.yaml"
+    limits = dict({"requests_per_minute": 30, "tokens_per_minute": 8000}, **limits)
     p.write_text(yaml.safe_dump({"models": [dict(GOOD, limits=limits)]}), encoding="utf-8")
     return load_models(p)["m"]
 

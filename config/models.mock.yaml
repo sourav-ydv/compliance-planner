@@ -5,4 +5,4 @@ models:
     api_key_env: ""
     model: mock-model
     price_per_million_tokens: {input: 0.33, output: 0.71}
-    limits: {requests_per_minute: 600, max_concurrent: 25, timeout_s: 30, max_output_tokens: 4096}
+    limits: {requests_per_minute: 600, tokens_per_minute: 1000000, max_concurrent: 25, timeout_s: 30, max_output_tokens: 4096}

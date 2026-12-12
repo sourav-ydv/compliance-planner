@@ -7,7 +7,9 @@ from app.config import ConfigError, load_env_file, load_models
 
 ROOT = Path(__file__).resolve().parent.parent
 GOOD = {"id": "m", "api": "openai", "base_url": "http://x/v1/", "api_key_env": "MY_KEY", "model": "mm",
-        "price_per_million_tokens": {"input": 1, "output": 2}}
+        "price_per_million_tokens": {"input": 1, "output": 2}, "limits": {"requests_per_minute": 30, "tokens_per_minute": 8000}}
+LIMITS = GOOD["limits"]
+EXAMPLES = ["models.example.yaml", "models.mock.yaml"]
 
 
 def write(tmp_path, models):
@@ -57,8 +59,8 @@ def test_no_key_needed_when_env_name_empty(tmp_path):
     (with_(price_per_million_tokens={"input": 1}), "exactly 'input' and 'output'"),
     (with_(price_per_million_tokens={"input": -1, "output": 1}), "price input"),
     (with_(api_key="sk-123"), "do not put keys"),
-    (with_(limits={"max_concurrent": 0}), "max_concurrent"),
-    (with_(limits={"speed": 1}), "unknown limits"),
+    (with_(limits=dict(LIMITS, max_concurrent=0)), "max_concurrent"),
+    (with_(limits=dict(LIMITS, speed=1)), "unknown limits"),
     ({k: v for k, v in GOOD.items() if k != "model"}, "missing 'model'"),
 ])
 def test_bad_model_gives_clear_error(tmp_path, bad, msg):
@@ -100,20 +102,20 @@ def test_example_gpt_oss_settings():
     assert m.limits.tokens_per_minute == 8000 and m.limits.max_output_tokens == 4096
 
 
-def test_reasoning_effort_and_tokens_per_minute_are_optional(tmp_path):
+def test_reasoning_effort_is_optional(tmp_path):
     m = load_models(write(tmp_path, [GOOD]))["m"]
-    assert m.reasoning_effort is None and m.limits.tokens_per_minute is None
+    assert m.reasoning_effort is None and m.limits.tokens_per_minute == 8000
 
 
 def test_reasoning_effort_and_tokens_per_minute_load(tmp_path):
-    m = load_models(write(tmp_path, [with_(reasoning_effort="low", limits={"tokens_per_minute": 8000})]))["m"]
-    assert m.reasoning_effort == "low" and m.limits.tokens_per_minute == 8000
+    m = load_models(write(tmp_path, [with_(reasoning_effort="low", limits=dict(LIMITS, tokens_per_minute=6000))]))["m"]
+    assert m.reasoning_effort == "low" and m.limits.tokens_per_minute == 6000
 
 
 @pytest.mark.parametrize("bad,msg", [
     (with_(reasoning_effort="extreme"), "reasoning_effort must be one of"),
     (with_(api="anthropic", reasoning_effort="low"), "only works with api openai"),
-    (with_(limits={"tokens_per_minute": 0}), "tokens_per_minute"),
+    (with_(limits=dict(LIMITS, tokens_per_minute=0)), "tokens_per_minute"),
 ])
 def test_bad_reasoning_settings_give_clear_error(tmp_path, bad, msg):
     with pytest.raises(ConfigError, match=msg):
@@ -127,3 +129,26 @@ def test_fallback_must_be_a_known_other_model(tmp_path):
         load_models(write(tmp_path, [with_(id="a", fallback="zzz")]))
     with pytest.raises(ConfigError, match="same model"):
         load_models(write(tmp_path, [with_(id="a", fallback="a")]))
+
+
+@pytest.mark.parametrize("name", ["requests_per_minute", "tokens_per_minute"])
+def test_both_rate_limits_are_required(tmp_path, name):
+    limits = {k: v for k, v in LIMITS.items() if k != name}
+    with pytest.raises(ConfigError, match=f"model 'm': limits needs '{name}'"):
+        load_models(write(tmp_path, [with_(limits=limits)]))
+
+
+def test_limits_block_is_required(tmp_path):
+    bad = {k: v for k, v in GOOD.items() if k != "limits"}
+    with pytest.raises(ConfigError, match="model 'm': limits must be a mapping"):
+        load_models(write(tmp_path, [bad]))
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_every_example_model_has_both_rate_limits(name):
+    raw = yaml.safe_load((ROOT / "config" / name).read_text(encoding="utf-8"))
+    for model in raw["models"]:
+        assert model["limits"]["requests_per_minute"] > 0, model["id"]
+        assert model["limits"]["tokens_per_minute"] > 0, model["id"]
+    for model in load_models(ROOT / "config" / name).values():
+        assert model.limits.requests_per_minute > 0 and model.limits.tokens_per_minute > 0

@@ -16,7 +16,8 @@ def resources():
 
 def write_models(tmp_path, key_env):
     model = {"id": "a", "api": "openai", "base_url": "http://127.0.0.1:9/v1", "api_key_env": key_env, "model": "m",
-             "price_per_million_tokens": {"input": 1, "output": 2}}
+             "price_per_million_tokens": {"input": 1, "output": 2},
+             "limits": {"requests_per_minute": 30, "tokens_per_minute": 8000}}
     path = tmp_path / "models.yaml"
     path.write_text(yaml.safe_dump({"models": [model]}), encoding="utf-8")
     return str(path)

@@ -6,6 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 APIS = ("openai", "anthropic")
+REQUIRED_LIMITS = ("requests_per_minute", "tokens_per_minute")
 LIMIT_NAMES = {"requests_per_minute", "max_concurrent", "timeout_s", "max_output_tokens", "tokens_per_minute",
                "output_tokens_per_minute"}
 REASONING_EFFORTS = ("none", "default", "low", "medium", "high")
@@ -62,10 +63,11 @@ def check_number(value, where, minimum=0.0):
 
 
 def parse_limits(raw, model_id):
-    if raw is None:
-        return Limits()
     if not isinstance(raw, dict):
-        raise ConfigError(f"model '{model_id}': limits must be a mapping")
+        raise ConfigError(f"model '{model_id}': limits must be a mapping with {list(REQUIRED_LIMITS)}")
+    for name in REQUIRED_LIMITS:
+        if raw.get(name) is None:
+            raise ConfigError(f"model '{model_id}': limits needs '{name}'")
     unknown = set(raw) - LIMIT_NAMES
     if unknown:
         raise ConfigError(f"model '{model_id}': unknown limits {sorted(unknown)}")

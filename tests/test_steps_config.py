@@ -4,7 +4,8 @@ import yaml
 from app.api import pick_models
 from app.config import ConfigError, load_models, load_steps, parse_steps
 
-MODEL = {"api": "openai", "base_url": "http://x", "model": "m", "price_per_million_tokens": {"input": 1, "output": 2}}
+MODEL = {"api": "openai", "base_url": "http://x", "model": "m", "price_per_million_tokens": {"input": 1, "output": 2},
+         "limits": {"requests_per_minute": 30, "tokens_per_minute": 8000}}
 
 
 def write_models(tmp_path, steps=None):

@@ -15,9 +15,7 @@ def resources():
 
 
 def write_config(tmp_path, mock_llm, tokens_per_minute=None):
-    limits = {"timeout_s": 2}
-    if tokens_per_minute:
-        limits["tokens_per_minute"] = tokens_per_minute
+    limits = {"timeout_s": 2, "requests_per_minute": 600, "tokens_per_minute": tokens_per_minute or 1_000_000}
     model = {"id": "mock", "api": "openai", "base_url": mock_llm.url + "/v1", "api_key_env": "", "model": "fake",
              "price_per_million_tokens": {"input": 1, "output": 2}, "limits": limits}
     path = tmp_path / "models.yaml"
