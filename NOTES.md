@@ -56,7 +56,7 @@ Done:
 - With no `config/models.yaml` and no `PLAN_MODELS_FILE`, the API and scripts use `config/models.example.yaml`. `.env.example` leaves `PLAN_MODELS_FILE` empty for that reason.
 - docker compose healthcheck calls `/health` and passes `PLAN_SELECTED_FILE`, `PLAN_STEPS`, `PLAN_MODE`, `PLAN_TOP_K`, `AS_OF_DATE` through.
 - Fresh-clone check (10 Dec, cloud, Python 3.11): clone, install, ingest (2146 chunks), tests pass, uvicorn with no key: `/health` 200, `/v1/usage` 200, `/v1/plan` 503 `missing_api_key`. Load test: 25/25 in all runs, ledger equals sum, tight budget never passed, fallback 25/25.
-- Write-up in `docs/writeup.md` and `docs/writeup.pdf` (2 pages A4, final). Numbers come from the 10 Dec optimize run, and it mentions the 11 Dec rerun and the daily token limit. The PDF is built from the markdown with python-markdown (to HTML, 8.9pt A4 style) and printed with Playwright Chromium. Page 2 is full, so any new text must replace old text.
+- Write-up in `docs/writeup.md` and `docs/writeup.pdf` (2 pages A4, final). Optimize numbers come from the 10 Dec run. Updated on 12 Dec with 810 tests, the citation fixes, the careful check step and the 12 Dec 3-scenario numbers. The PDF is built from the markdown with python-markdown (to HTML, 8.9pt A4 style) and printed with Playwright Chromium. Page 2 is full, so any new text must replace old text.
 - Optimize shows the real error for every failed scenario: one progress line per scenario, `reports/optimize_errors.csv`, and `tokens` and `failed_scenarios` columns in `reports/optimize.csv`. A run with errors gets outcome `errors`, is never picked over a clean run, and never overwrites a valid `config/selected.yaml`. Failed scenarios are retried in the full stage.
 - Retries skip a 429 that says "per day" and any 429 that asks to wait more than 30 s. A daily-limit error stops the topic loop and the optimize search.
 - The eval pacer and the API rate limiter now book the tokens a call really used instead of prompt + max output. A 429 books nothing. Topic calls no longer queue at 2 per minute when they use about 2,500 tokens each.
@@ -75,8 +75,9 @@ Done:
 - Items with no valid quote move to open_questions ("Not confirmed"), counted as `moved`.
 - Outline: added principal, subscription charges, fully responsible and liable, Annexure 9, terms and conditions, shall not be liable.
 - README has a short section on the citation rules and the diagnose script.
-- All of the above pushed on 12 Dec (head 93c3a4a). Not yet run on Groq.
-- 799 tests pass. A full run takes about 8 minutes on my laptop (462 s on 12 Dec).
+- Check step made careful (12 Dec): it removes a quote only if it is off topic or contradicts the claim, and keeps it when unsure. Not-allowed claims are shown to it as "Not allowed: ...". The last quote of a not_allowed item is always kept. `tests/test_soft_check.py` (11 tests), 4 old tests changed to reject a plan quote instead.
+- All of the above pushed on 12 Dec (head 56e4520) and checked on Groq on 3 dev scenarios (see Results).
+- 810 tests pass. A full run takes about 8 minutes on my laptop.
 
 
 ## Document findings
@@ -145,6 +146,7 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - `run_eval.py` already had `--scenarios`, so no code change was needed. Always pass `--out` for held-out runs, because the default report name does not include the scenario file and would overwrite the dev report.
 - Citations use excerpt numbers, because one cause of rejected quotes on 10 Dec was a right sentence cited to the wrong document or page. Copying a number is easier for the model than copying a file name and page.
 - An item without a valid quote is shown as an open question, not as a rule. The text stays visible, so the user is warned instead of misled.
+- 12 Dec: check step made conservative. It removes a quote only if it is off topic or contradicts the claim, and keeps it when unsure. Not-allowed claims are labelled "Not allowed:" in the check prompt. The last quote of a not_allowed item is always kept (it already passed check_quote, and a missing prohibition is worse than an extra warning). Plan steps are not protected.
 - Excerpts per topic stay at 5. With realistic topic queries recall was 0.50 at 5, 6, 7 and 8 excerpts; only key-point-text queries gained (0.79 to 0.86), and each extra excerpt costs about 220 tokens per topic call.
 
 
@@ -216,14 +218,22 @@ Optimize rerun with quote repair (11 Dec, 120b only, 6 scenarios): cut short by 
 
 Screen on 11 Dec (Groq free, 2 scenarios): gpt-oss-20b quality 0.33, Qwen (`qwen/qwen3.8-27b`) about 0.5. Some Qwen calls hit the output-tokens-per-minute limit, so the Qwen number is not clean. The 120b is still the only model near 0.8. The official result stays the 10 Dec run (quality 0.74, hallucination 0.08, 0.8 not reached).
 
-Citation fixes (12 Dec: excerpt numbers, stricter quote repair, uncited items moved to open questions, outline phrases), 3 scenarios, gpt-oss-120b, topics mode. Pending, fill in from the real run:
+12 Dec runs with the citation fixes (excerpt numbers, stricter quote repair, uncited items moved to open questions, outline phrases), same 3 hard dev scenarios ex1 to ex3, gpt-oss-120b, topics mode, keyword points:
 
-| Run | Accuracy | Hallucination | Quality | Moved to open questions | Cost per answer |
+| Run | Accuracy | Hallucination | Quality | Removed by check | Moved | Cost per answer |
+|---|---|---|---|---|---|---|
+| Three steps, old check | 0.38 | 0.01 | 0.38 | 9 | 7 | $0.0082 |
+| Analyse and draft only | 0.42 | 0.01 | 0.42 | - | - | $0.0075 |
+| Three steps, careful check | 0.47 | 0.02 | 0.46 | 1 | 3 | $0.0088 |
+
+Careful check run: 88 quotes verified, 3 repaired, 2 rejected. Unsupported-claim rate 0.43, but that is the word-overlap flag, which also flags honest paraphrases, so it is too high. ex1 is unstable between runs (0.14, 0.43, 0.14) and ex3 too (0.50, 0.33, 0.67), so 3 scenarios is noisy. `diagnose.py` on the careful check run: 5 retrieval misses, 4 draft misses, 3 partly retrieved. Do not compare these with the 6-scenario optimize numbers, they are different sets.
+
+Optimize rerun with all 12 Dec fixes (13 Dec, 120b, 6 scenarios): Pending. Groq's daily limit for the 120b resets in the morning, so it runs after about 10:30 AM IST.
+
+| Run | Accuracy | Hallucination | Quality | Cost per answer | Errors |
 |---|---|---|---|---|---|
-| 10 Dec optimize (6 scenarios, before fixes) | 0.81 | 0.08 | 0.74 | not counted | $0.0096 |
-| 12 Dec `run_eval.py --limit 3` | ___ | ___ | ___ | ___ | ___ |
-
-Dropped-quote reasons from `diagnose.py` on the 12 Dec answers: ___ (Pending).
+| 10 Dec optimize (official) | 0.81 | 0.08 | 0.74 | $0.0096 | 0 |
+| 13 Dec optimize | ___ | ___ | ___ | ___ | ___ |
 
 Held-out set (10 scenarios): not run on Groq yet (pending). Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
 
@@ -238,8 +248,8 @@ Deadline: Sunday 13 December 2026, 6 PM (confirmed in the guidance meeting; the 
 | Wed 9 Dec | Done: rate limiter, retries, fallback, cost caps, load test, scoring check, retrieval recall tool and fixes, document outline, per-topic drafting, eval retries, first topics-mode run |
 | Thu 10 Dec | Done: `optimize` (quality 0.74), quote repair, pinned requirements, `/health`, fresh-clone check, write-up draft, optimize error handling, web page, held-out set |
 | Fri 11 Dec | Done: web page restyle, requirements-dev, optimize rerun (cut short by the daily limit), final README, NOTES and write-up, submitted to Nxtwave, doc handling (doc 16, footnotes, hosting rule), output tokens per minute limit |
-| Sat 12 Dec | Done: diagnose script, citation fixes (excerpt numbers, stricter quote repair, uncited items to open questions, dropped quotes saved), outline phrases, README citation section, 799 tests, all pushed. Still to do: Groq check of the fixes, optimize rerun if better, write-up update |
-| Sun 13 Dec | Held-out half run, recording, final push before 6 PM |
+| Sat 12 Dec | Done: diagnose script, citation fixes (excerpt numbers, stricter quote repair, uncited items to open questions, dropped quotes saved), outline phrases, careful check step, 810 tests, three Groq runs on 3 scenarios, README, NOTES and write-up updated |
+| Sun 13 Dec | Optimize rerun after 10:30 AM, held-out half run if tokens allow, recording, final push before 6 PM |
 
 ## Failure log
 
@@ -283,19 +293,19 @@ Record every wrong or invented answer here with how it was caught and what chang
 - Rejected quotes were never saved, so the 0.08 hallucination rate could not be explained from the answers files. Caught when writing diagnose.py. Fixed: answers keep `dropped`.
 - A claim whose only quote was rejected still appeared in the plan as a rule (marked unsupported). Caught by reading the pipeline for the diagnosis. Fixed: it moves to open_questions.
 - 11 Dec: a Groq run on Qwen (`qwen/qwen3.8-27b`) failed with 429 "Request too large ... output tokens per minute (OTPM): Limit 1000, Requested 1268" and then "Rate limit reached ... OTPM: Limit 1000, Used 667, Requested 475". Groq has a separate output-token limit for this model, and our config asked for 4,096 output tokens per call, so many topic drafts failed and one scenario errored. Caught from the error rows in the optimize/eval output. Fixed by adding `output_tokens_per_minute` to the config, clamping `max_output_tokens` to it, and making the limiter and the eval pacer wait for room in the output budget too.
-
+- 12 Dec, check step removed valid quotes. Real Groq run (120b, 3 scenarios): with check accuracy 0.38, without check 0.42, hallucination 0.01 both. diagnose.py showed 9 quotes removed_by_check that did back their claim, for example "all Algos developed by Algo Providers need to be hosted on the Trading Member's server" removed from "hosting the black-box algorithm on the research analyst's own servers is not allowed". ex2 lost its only not_allowed item and failed not_allowed_present. Cause: the check prompt asked if the quote "directly backs" the claim, and the check model did not know the claim was a prohibition. Fix: careful prompt, "Not allowed:" label, last quote of a not_allowed item kept. Result on the same 3 scenarios: accuracy 0.47, hallucination 0.02, quality 0.46, removed_by_check 1 (was 9), moved 3 (was 7).
+- 12 Dec, the model quoted my own system prompt instead of the documents: it cited the hosting rule text written in the draft prompt as if it were a quote from a document. Seen twice in ex2. Caught by check_quote, because that text is not on any page, so the citation was rejected and counted as a hallucination. Nothing invented reached the answer. Lesson: rule text in the prompt should be short and point to the document, so the model copies from the excerpt, not from the instructions.
 
 ## Next
 
-1. Run `python scripts\run_eval.py --limit 3` on Groq with the citation fixes (120b, topics mode), then `python scripts\diagnose.py` on the answers file, and record accuracy, hallucination and the dropped-quote reasons in Results. Pending.
-2. If quality is better than 0.74, one 6-scenario optimize run (120b only). Only a clean run with no errors replaces the official 10 Dec result (0.74, hallucination 0.08). Pending.
-3. Run one half of the held-out set (5 scenarios, `--ids`, `--out`, see README). Pending.
-4. Update `docs/writeup.md` and rebuild the PDF: 799 tests, the citation fixes, the Qwen output-token finding, and the new numbers if a run replaced the old ones. Page 2 is full, so new text replaces old text. Pending.
-5. 5-minute screen recording on the Docker mock profile. Pending.
-6. Final push before the deadline, Sun 13 Dec 2026, 6 PM IST.
+1. Sun 13 Dec after about 10:30 AM IST: one optimize run, 120b only, 6 scenarios, with all 12 Dec fixes. Fill in the Results table. Only a clean run with no errors replaces the 10 Dec result (0.74, hallucination 0.08); if it is better, commit `config/selected.yaml` and `reports/optimize.csv` and update the write-up numbers. Pending.
+2. If tokens are left, one half of the held-out set (5 scenarios, `--ids`, `--out`, see README). Pending.
+3. 5-minute screen recording on the Docker mock profile. Pending.
+4. Final push before the deadline, Sun 13 Dec 2026, 6 PM IST.
 
 Optional if time and daily tokens allow:
-- Check the 11 Dec prompt rules on na_vendor_offshore_servers, pl_broker_inhouse_algos and one doc 16 held-out scenario.
-- Rerun the Qwen screen to confirm the output-token 429s are gone (slow, about one Qwen call per minute).
+- Rerun the 3-scenario check a second time to see how much ex1 moves.
+- Improve search for the 5 retrieval misses diagnose found on 12 Dec.
+- Rerun the Qwen screen to confirm the output-token 429s are gone.
 - Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy, if not done yet.
 - A code check that rejects a doc 13 or 14 citation whose quote only appears in the footnote part of its page.
