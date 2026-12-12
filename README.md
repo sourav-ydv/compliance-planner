@@ -2,7 +2,7 @@
 
 Turns a business scenario about algorithmic trading in India into a compliance plan, backed by citations from SEBI and NSE documents.
 
-Status: all parts of the assignment are built, and I submitted it on 11 Dec 2026. On 12 Dec I fixed how citations are checked and made the check step careful (see Citation rules and diagnosis). Everything after the submission is listed in NOTES.md. Write-up: `docs/writeup.pdf`.
+Status: all parts of the assignment are built, and I submitted it on 11 Dec 2026. On 12 Dec I fixed how citations are checked and made the check step careful (see Citation rules and diagnosis), then fixed the points from the Nxtwave review (see Review fixes and Example outputs). Everything after the submission is listed in NOTES.md. Write-up: `docs/writeup.pdf`.
 
 ## Setup
 
@@ -46,7 +46,7 @@ With the venv active, from the repo root:
     python scripts/ingest.py
     pytest -q
 
-Expected: `810 passed`. The full run takes about 8 to 10 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
+Expected: `842 passed`. The full run takes about 8 to 10 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
 
 `pip install -e client` installs the Python client in editable mode, so the client tests use the code in `client/`.
 
@@ -56,7 +56,7 @@ Expected: `810 passed`. The full run takes about 8 to 10 minutes on a fresh venv
 
 ## Model configuration
 
-Models are listed in a YAML file. Copy `config/models.example.yaml` to `config/models.yaml` and edit it. If `config/models.yaml` does not exist and `PLAN_MODELS_FILE` is not set, the API and scripts use `config/models.example.yaml`. Each model has `id`, `api` (`openai` for Groq, Ollama or any OpenAI-style server, `anthropic` for Claude), `base_url`, `api_key_env`, `model`, `price_per_million_tokens` and `limits`. The keys are not in the file. `api_key_env` is only the name of an environment variable. In PowerShell:
+Models are listed in a YAML file. Copy `config/models.example.yaml` to `config/models.yaml` and edit it. If `config/models.yaml` does not exist and `PLAN_MODELS_FILE` is not set, the API and scripts use `config/models.example.yaml`. Each model has `id`, `api` (`openai` for Groq, Ollama or any OpenAI-style server, `anthropic` for Claude), `base_url`, `api_key_env`, `model`, `price_per_million_tokens` and `limits`. `limits` must have both `requests_per_minute` and `tokens_per_minute`. The keys are not in the file. `api_key_env` is only the name of an environment variable. In PowerShell:
 
     $env:GROQ_API_KEY = "your-key"
 
@@ -98,6 +98,8 @@ To try one scenario without the server:
 python scripts\run_plan.py "A broker wants to give static IPs to all retail clients" --model groq-gpt-oss-20b --top-k 4
 ```
 
+The reply also has `incomplete` and `incomplete_reasons`. They are `false` and `[]` when every step ran (see Review fixes).
+
 Errors look like `{"error": {"type": "...", "message": "..."}}`: 422 bad input, 402 `max_cost_usd` too small for the prompt, 429 model rate limited, 502 model failed or bad JSON, 503 `missing_api_key` (the key for a model is not set), 504 model timeout, 500 bad config or anything else.
 
 `GET /health` returns `{"status": "ok"}`. It never loads the config or calls a model, so it works with no key. `GET /v1/usage` also works with no key. When the model's reply is not valid JSON, the message shows the finish reason and the first 300 characters of the reply. If the reply was cut off by the output limit, it is not retried and the message says to raise `max_output_tokens`.
@@ -122,8 +124,9 @@ It prints one line per scenario, then a summary, and writes `reports\eval_<draft
 What the numbers mean:
 
 - **accuracy**: for each scenario, the share of key points found in the answer plus the category checks that passed (not-allowed list present, open questions present, and for amended scenarios a citation of the document that is in force). A key point counts when all its keywords appear in the answer text. The overall number is the average; a scenario that errored counts as 0.
-- **hallucination_rate**: citations the pipeline rejected because the quote is not in the documents, divided by all citations the model wrote. The verified and fixed (wrong page) counts are printed next to it.
-- **unsupported_claim_rate**: plan steps and not-allowed items with no citation that backs them, divided by all of them. A verified quote can still be about something else, so each quote is compared with its claim: it must share at least 20% of the claim's words (rare words count more), and one of the claim's two rarest words must be in the quote. `--judge MODEL_ID` asks a model instead (costs tokens, off by default).
+- **hallucination_rate**: (rejected quotes + unbacked claims) / (all quotes + all claims). A quote is rejected when it is not on the cited page. A claim is unbacked when no checked quote is left for it. Since 12 Dec; see Review fixes.
+- **quote_rejection_rate**: the old hallucination rate, rejected quotes divided by all quotes the model wrote. The verified and fixed (wrong page) counts are printed next to it.
+- **unsupported_claim_rate** (word overlap, not the headline number): plan steps and not-allowed items with no citation that backs them, divided by all of them. A verified quote can still be about something else, so each quote is compared with its claim: it must share at least 20% of the claim's words (rare words count more), and one of the claim's two rarest words must be in the quote. `--judge MODEL_ID` asks a model instead (costs tokens, off by default).
 - **cost**: total and per answer in USD, from the token counts and the list prices in the config.
 - **latency**: mean and p95 in milliseconds over the answers that worked.
 
@@ -302,7 +305,7 @@ The eval can also use the judge with `--points`:
 
     quality = accuracy x (1 - hallucination_rate)
 
-One number that is high only when the answer covers the key points and its quotes are real. An answer with good coverage but invented quotes gets pulled down. The eval prints it next to accuracy, writes it per scenario in the CSV, and writes the totals to `reports/eval_<model>_<steps>_summary.csv`. The optimizer tries to get the highest quality within the budget.
+One number that is high only when the answer covers the key points and its quotes and claims are backed. Since 12 Dec it uses the new hallucination rate, so it is lower than older runs for the same answers. An answer with good coverage but invented quotes gets pulled down. The eval prints it next to accuracy, writes it per scenario in the CSV, and writes the totals to `reports/eval_<model>_<steps>_summary.csv`. The optimizer tries to get the highest quality within the budget.
 
 ## Retrieval recall
 
@@ -417,7 +420,7 @@ python scripts\optimize.py --models groq-gpt-oss-120b,groq-gpt-oss-20b --screen-
 
 Run it outside Docker, because Docker mounts `config` read-only.
 
-My result (10 Dec, Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so `config/selected.yaml` says `met_min_quality: false`. No free model reached 0.8, and 6 scenarios is a small sample. This is the official result and the committed `config/selected.yaml`.
+My result (10 Dec, Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08): the 20b on every step got quality 0.26 and was dropped on the screen. The 120b on every step got accuracy 0.81 but hallucination 0.08, so quality 0.74, at $0.0096 per answer. That is below the 0.8 target, so `config/selected.yaml` says `met_min_quality: false`. No free model reached 0.8, and 6 scenarios is a small sample. This is the official result and the committed `config/selected.yaml`. It covers 6 of the 20 scenarios and uses the old hallucination rate (rejected quotes only), so it is not a full-set result and the 0.8 target is not met. A full 20-scenario run on the 120b needs about 400,000 tokens, about two days of the free key. Models are set by config only, so with a paid key the same command runs the full set in one go.
 
 Screen on 11 Dec (Groq free): the 20b scored quality 0.33 and the Qwen model about 0.5, so the 120b is still the only model near the 0.8 target. Some Qwen calls in that run hit Groq's output token limit (see Output tokens per minute), so a clean Qwen rerun is still pending.
 
@@ -460,7 +463,7 @@ Now, when a quote fails, `app/quotefix.py` looks for it in the excerpts that wer
 
 If it finds a match, the citation gets the real text from the document, with that excerpt's document and page, and `check_quote` has to pass again. If not, the citation is rejected like before. So the answer still only shows text that is really in the documents, and the check step still decides if the quote backs the claim.
 
-The eval now shows `repaired` next to `verified`, `fixed` and `rejected`. Hallucination rate = rejected / all citations the model wrote.
+The eval now shows `repaired` next to `verified`, `fixed` and `rejected`. Rejected quotes count in the hallucination rate.
 
 The draft prompt also asks for quotes taken from one excerpt, 6 to 25 words, with no "..." and no changed words.
 
@@ -548,4 +551,106 @@ My 12 Dec runs on the same 3 hard dev scenarios (ex1 to ex3, gpt-oss-120b, topic
 | Analyse and draft only (no check) | 0.42 | 0.01 | 0.42 | - | - | $0.0075 |
 | Three steps, careful check | 0.47 | 0.02 | 0.46 | 1 | 3 | $0.0088 |
 
-In the careful-check run 88 quotes were verified, 3 repaired and 2 rejected. Three scenarios is a small and noisy set: ex1 scored 0.14, 0.43 and 0.14 in the three runs. `diagnose.py` on the last run found 5 retrieval misses, 4 draft misses and 3 partly retrieved points, so the rest of the gap is mostly search, not the check. These numbers are not comparable with the 6-scenario optimize result.
+The hallucination column here is the old rate (rejected quotes only). With the new rate the careful-check run has hallucination 0.03 and quality 0.45 (see Example outputs). In the careful-check run 88 quotes were verified, 3 repaired and 2 rejected. Three scenarios is a small and noisy set: ex1 scored 0.14, 0.43 and 0.14 in the three runs. `diagnose.py` on the last run found 5 retrieval misses, 4 draft misses and 3 partly retrieved points, so the rest of the gap is mostly search, not the check. These numbers are not comparable with the 6-scenario optimize result.
+
+## Review fixes (12 Dec)
+
+Nxtwave reviewed the submission and asked for five things. Status:
+
+| Review point | Status |
+|---|---|
+| Real answers for the 3 example scenarios, with citations | Done, see Example outputs |
+| Both rate limits for every model | Done |
+| Optimize reaching 0.8 on the full 20-scenario set | Not met (see below) |
+| No silent partial plan when a cost cap is hit | Done |
+| Hallucination rate counts unsupported claims, report over all 20 | Rate done, report covers 3 of 20 so far |
+
+The changes:
+
+### Both rate limits are required
+
+Every model in the config must have `limits` with both `requests_per_minute` and `tokens_per_minute`. If one is missing the config does not load, and the error names the model and the field, for example `model 'claude-haiku': limits needs 'tokens_per_minute'`. The example config now has them for every model:
+
+| Model | requests_per_minute | tokens_per_minute |
+|---|---|---|
+| groq-gpt-oss-120b, groq-gpt-oss-20b, groq-qwen3-27b | 30 | 8,000 |
+| ollama-llama-3b (local) | 600 | 1,000,000 |
+| claude-haiku | 50 | 50,000 (plus output_tokens_per_minute 10,000) |
+| claude-sonnet | 50 | 30,000 (plus output_tokens_per_minute 8,000) |
+
+The Claude numbers are tier-1 style values. Check your own console and change them if your tier is different. `tests/test_config.py` loads both example configs and checks every entry.
+
+### Incomplete answers are flagged
+
+If a cost cap (`max_cost_usd`, `PER_REQUEST_CAP_USD`) or the total budget (`TOTAL_BUDGET_USD`) stops a step, or a step fails, the answer is no longer a silent partial plan. `POST /v1/plan` always returns two more fields:
+
+```json
+"incomplete": true,
+"incomplete_reasons": ["topics 4-6 skipped: budget", "check skipped: budget"]
+```
+
+They are `false` and `[]` when every step ran. The reason says which step, what happened (`skipped` or `failed`) and why (`budget`, `daily limit` or `error`). If the draft step cannot run at all, the API still returns 402 `budget_exceeded`, as before. An analyse step that failed and fell back to plain search is not marked incomplete, because the draft still covers the whole scenario.
+
+The flag is in the Python client (`PlanResponse.incomplete`, `PlanResponse.incomplete_reasons`, both default to complete so old replies still parse), on the web page (the status line says "Incomplete answer" with the reasons), in the eval (`incomplete` column in the CSV, `incomplete_answers=N` in the summary, an `INCOMPLETE` line per scenario) and in the load test (`answered: 8 of 25 (incomplete 3)`).
+
+### Hallucination rate now counts unsupported claims
+
+Before, the hallucination rate only counted quotes that were not on the page. A claim could still have no real backing (its only quote rejected or removed by the check step) and not count. Now:
+
+    hallucination_rate = (rejected quotes + unbacked claims) / (all quotes + all claims)
+
+- **claims** are all plan steps and not-allowed items the model wrote, including the ones moved to `open_questions` because no quote survived.
+- a claim is **unbacked** when no quote that passed `check_quote` is left for it after the check step. That covers claims moved to open questions (quote rejected, or removed by the check step) and items with no citation. With `--judge MODEL` the judge also flags a claim when it says no to every one of its quotes.
+- **quote_rejection_rate** is the old number (rejected / all quotes). It is still printed and in the CSV.
+- **quality** = accuracy x (1 - hallucination_rate), with the new rate. Optimize and compare_scoring use the new rate too, so their numbers are lower than older runs for the same answers. The committed `reports/optimize.csv` is from 10 Dec and uses the old rate.
+
+The word-overlap `unsupported_claim_rate` is still printed as `unsupported_claim_rate(word overlap)`, but it is not the headline number: it flags honest paraphrases as well as real mismatches.
+
+### Rescoring saved answers (offline)
+
+`scripts/rescore.py` scores saved `answers_*.json` files again with no model call. It recomputes accuracy (keyword), both rates and quality. Give it several files and it prints one table over all scenarios it finds, so a report over all 20 scenarios can be built from partial runs on different days. If the same scenario is in two files, the later file wins.
+
+```powershell
+python scripts\rescore.py reports\answers_day1.json reports\answers_day2.json
+python scripts\rescore.py reports\answers_*.json --out reports\rescore_all.csv
+python scripts\rescore.py reports\answers_day1.json --judge groq-gpt-oss-120b --max-judge-usd 0.05
+python scripts\rescore.py reports\answers_hx.json --scenarios eval\heldout.jsonl
+```
+
+It prints `scored N of 20 scenarios` and lists the missing ids, so nothing is left out silently. `--judge` adds the claim-support check with a model and stops calling it when `--max-judge-usd` is used up.
+
+### Optimize and the full set
+
+The 0.8 target is not met. The official optimize result is still quality 0.74 on 6 of the 20 scenarios (10 Dec), and it uses the old hallucination rate. On the Groq free tier each model gets about 200,000 tokens a day and one answer uses about 20,000, so all 20 scenarios need about 400,000 tokens, about two days. Nothing in the code is tied to Groq: put another model in `config/models.yaml` (OpenAI-style or Anthropic API, with its key in an environment variable) and the same optimize command runs the full set.
+
+## Example outputs
+
+`examples/` has real answers from my Groq run on 12 Dec (gpt-oss-120b on all steps, topics mode, careful check) for the 3 example scenarios ex1 to ex3:
+
+- `answers_12dec_3_scenarios.json`: the full answers (plan, not allowed, open questions, citations with document, page and quote, dropped quotes, usage). Every citation shown passes `check_quote`.
+- `rescore_12dec_3_scenarios.csv`: scores per scenario from `scripts/rescore.py`, with the new hallucination rate.
+- `diagnose_12dec_3_scenarios.csv`: output of `scripts/diagnose.py` (weak backings, dropped quotes, and missed points split into retrieval and draft misses).
+
+| Scenario | Accuracy | Hallucination (new) | Quality |
+|---|---|---|---|
+| ex1_broker_client_python | 0.14 | 0.00 | 0.14 |
+| ex2_ra_black_box_multi_broker | 0.60 | 0.10 | 0.54 |
+| ex3_unregistered_fintech_shared_key | 0.67 | 0.00 | 0.67 |
+| All 3 | 0.47 | 0.03 | 0.45 |
+
+Over the 3 scenarios: 93 quotes, 2 rejected (quote rejection rate 0.02), 61 claims, 3 unbacked (0.05), so hallucination = 5 / 154 = 0.03. ex1 missed 6 points: 2 were never retrieved, 2 were partly retrieved and 2 were on pages the model had (see the diagnose file). I checked all 90 citations shown in the answers file against the documents with `check_quote` and all of them pass. Three scenarios is a small and noisy set.
+
+To score them again with no model call:
+
+```powershell
+python scripts\rescore.py examples\answers_12dec_3_scenarios.json --out reports\rescore_examples.csv
+```
+
+To build one report over more scenarios, run the eval on other scenarios with its own `--out` name, then give `rescore.py` all the answers files. The later file wins if a scenario is in both:
+
+```powershell
+python scripts\run_eval.py --model groq-gpt-oss-120b --ids na_guaranteed_returns_ad,na_vendor_offshore_servers,un_vendor_platform_static_ip,un_ops_per_exchange_or_segment,am_market_orders_nnf,am_algo_in_broker_app --out reports\eval_13dec_6_scenarios.csv
+python scripts\rescore.py examples\answers_12dec_3_scenarios.json reports\answers_13dec_6_scenarios.json --out examples\rescore_all.csv
+```
+
+It prints `scored N of 20 scenarios` and the missing ids. The 6-scenario run is planned for 13 Dec (Pending). It would bring the report to 9 of 20.
