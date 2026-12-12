@@ -1,6 +1,6 @@
 import json
 
-from app.evaluate import answer_text, keyword_hit, quote_supports, row_hallucination
+from app.evaluate import answer_text, keyword_hit, quote_rejection_rate, quote_supports
 from app.pipeline import as_page, claim_text
 from app.recall import miss_type, point_status, quotes_by_page
 from app.verify import check_quote
@@ -166,7 +166,7 @@ def saved_counts(saved):
 
 def counts_line(counts):
     shown = " ".join(f"{k}={counts[k]}" for k in COUNT_KEYS)
-    return f"{shown} hallucination={row_hallucination(counts):.2f}"
+    return f"{shown} quote_rejection={quote_rejection_rate(counts):.2f}"
 
 
 def total_counts(saved_answers):

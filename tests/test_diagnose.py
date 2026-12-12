@@ -143,7 +143,7 @@ def test_main_prints_and_writes_csv(tmp_path, capsys):
     out = tmp_path / "diag.csv"
     assert main(args + ["--out", str(out)], corpus=corpus()) == 0
     printed = capsys.readouterr().out
-    assert "== s1  verified=1 fixed=0 repaired=0 rejected=1 removed=0 moved=0 hallucination=0.50" in printed
+    assert "== s1  verified=1 fixed=0 repaired=0 rejected=1 removed=0 moved=0 quote_rejection=0.50" in printed
     assert "retrieval miss" in printed and "points scored by keywords" in printed
     with open(out, encoding="utf-8") as f:
         rows = list(csv.DictReader(f))

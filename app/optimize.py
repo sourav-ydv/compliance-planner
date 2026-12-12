@@ -14,7 +14,7 @@ FINALISTS = 3
 SLACK = 0.15
 ESTIMATE_MARGIN = 1.25
 CSV_FIELDS = ["candidate", "analyse", "draft", "check", "stage", "scenarios", "errors", "accuracy",
-              "hallucination_rate", "repaired", "rejected", "quality", "cost_per_answer_usd", "latency_p50_ms",
+              "hallucination_rate", "quote_rejection_rate", "repaired", "rejected", "quality", "cost_per_answer_usd", "latency_p50_ms",
               "latency_p95_ms", "spent_usd", "outcome", "reason", "tokens", "failed_scenarios"]
 ERROR_FIELDS = ["candidate", "stage", "scenario", "error_type", "error", "steps"]
 
@@ -98,7 +98,8 @@ def trial_record(cand, stage, scenarios, spent):
     record.update({"tokens": sum(r["input_tokens"] + r["output_tokens"] for r in rows),
                    "failed_scenarios": " ".join(r["id"] for r in rows if r["error"])})
     record.update({"scenarios": len(rows), "errors": summary["errors"], "accuracy": summary["accuracy"],
-                   "hallucination_rate": summary["hallucination_rate"], "repaired": summary["repaired"],
+                   "hallucination_rate": summary["hallucination_rate"],
+                   "quote_rejection_rate": summary["quote_rejection_rate"], "repaired": summary["repaired"],
                    "rejected": summary["rejected"], "quality": summary["quality"],
                    "cost_per_answer_usd": summary["cost_per_answer_usd"],
                    "latency_p50_ms": percentile(latencies, 50), "latency_p95_ms": percentile(latencies, 95),

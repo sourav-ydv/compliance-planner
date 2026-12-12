@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import Limits, ModelConfig
-from app.evaluate import row_hallucination
+from app.evaluate import quote_rejection_rate
 from app.pipeline import Resources, checked_citation, run_plan
 from app.verify import check_quote
 from tests.mock_llm import MockLLM
@@ -87,8 +87,8 @@ def main():
     with MockLLM(reply=plan_reply(cases)) as mock:
         result = run_plan(SCENARIO, mock_model(mock.url), resources, steps="draft", mode="single")
     print()
-    print(f"old counts {old} hallucination_rate={row_hallucination(old):.2f}")
-    print(f"new counts {result.citation_counts} hallucination_rate={row_hallucination(result.citation_counts):.2f}")
+    print(f"old counts {old} quote_rejection_rate={quote_rejection_rate(old):.2f}")
+    print(f"new counts {result.citation_counts} quote_rejection_rate={quote_rejection_rate(result.citation_counts):.2f}")
     bad = [c for item in result.plan for c in item["citations"]
            if not check_quote(resources.corpus, c["document"], c["page"], c["quote"]).ok]
     print(f"citations in the answer that fail check_quote: {len(bad)}")

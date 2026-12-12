@@ -4,7 +4,7 @@ import math
 import re
 import time
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from app.budget import BudgetExceeded
@@ -25,8 +25,9 @@ Answer yes if the answer states the main fact of the point, in any words. Answer
 Reply with one word: yes or no."""
 POINT_MODES = ("keyword", "judge", "either")
 CSV_FIELDS = ["id", "category", "error", "accuracy", "points_hit", "points_total", "missed_points", "failed_checks",
-              "verified", "fixed", "repaired", "rejected", "removed", "moved", "claims", "unsupported_claims",
-              "flagged_citations", "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens",
+              "verified", "fixed", "repaired", "rejected", "removed", "moved", "answer_claims", "unbacked_claims",
+              "quote_rejection_rate", "hallucination_rate", "claims", "unsupported_claims", "flagged_citations",
+              "quality", "incomplete", "incomplete_reasons", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens",
               "step_status", "error_steps"]
 ORG_ID = re.compile(r"org_[A-Za-z0-9]+")
 
@@ -155,9 +156,12 @@ class Judge:
         self.errors = 0
         self.skipped = 0
         self.last_error = ""
+        self.seen = {}
 
     def supports(self, claim, quote):
-        return self.ask(JUDGE_PROMPT, f"Claim: {claim}\nQuote: {quote}")
+        if (claim, quote) not in self.seen:
+            self.seen[(claim, quote)] = self.ask(JUDGE_PROMPT, f"Claim: {claim}\nQuote: {quote}")
+        return self.seen[(claim, quote)]
 
     def covers(self, point, answer):
         return self.ask(POINT_PROMPT, f"Point: {point}\nAnswer:\n{answer}")
@@ -251,9 +255,37 @@ def produced(counts):
     return counts["verified"] + counts["fixed"] + counts.get("repaired", 0) + counts["rejected"]
 
 
-def row_hallucination(counts):
+def quote_rejection_rate(counts):
     total = produced(counts)
     return counts["rejected"] / total if total else 0.0
+
+
+def judge_unbacked(item, judge):
+    verdicts = [judge.supports(claim_text(item), c["quote"]) for c in item["citations"]]
+    return all(v is False for v in verdicts)
+
+
+def claim_support(answer, judge=None):
+    items = answer.plan + answer.not_allowed
+    moved = answer.citation_counts.get("moved", 0)
+    uncited = sum(1 for i in items if not i.get("citations"))
+    flagged = sum(1 for i in items if i.get("citations") and judge and judge_unbacked(i, judge))
+    return len(items) + moved, moved + uncited + flagged
+
+
+def hallucination_counts(answer, judge=None):
+    claims, unbacked = claim_support(answer, judge)
+    counts = answer.citation_counts
+    return {"quotes": produced(counts), "rejected": counts["rejected"], "claims": claims, "unbacked": unbacked}
+
+
+def rates(parts):
+    def total(name):
+        return sum(p[name] for p in parts)
+    bad = total("rejected") + total("unbacked")
+    return {"quote_rejection_rate": share(total("rejected"), total("quotes")),
+            "unbacked_claim_rate": share(total("unbacked"), total("claims")),
+            "hallucination_rate": share(bad, total("quotes") + total("claims"))}
 
 
 def score_result(scenario, result, weights, judge=None, points="keyword", point_judge=None):
@@ -264,13 +296,19 @@ def score_result(scenario, result, weights, judge=None, points="keyword", point_
     accuracy = scenario_accuracy(scenario, result, len(scenario["key_points"]) - len(missed))
     claims, unsupported, flagged = check_claims(result, weights, judge)
     counts = result.citation_counts
+    parts = hallucination_counts(result, judge)
+    row_rates = rates([parts])
     return {"id": scenario["id"], "category": scenario.get("category", ""), "error": "",
             "accuracy": accuracy, "points_hit": len(scenario["key_points"]) - len(missed),
             "points_total": len(scenario["key_points"]), "missed_points": missed, "failed_checks": failed,
             "verified": counts["verified"], "fixed": counts["fixed"], "repaired": counts.get("repaired", 0),
             "rejected": counts["rejected"], "removed": counts.get("removed", 0), "moved": counts.get("moved", 0),
+            "answer_claims": parts["claims"], "unbacked_claims": parts["unbacked"],
+            "quote_rejection_rate": row_rates["quote_rejection_rate"],
+            "hallucination_rate": row_rates["hallucination_rate"],
             "claims": claims, "unsupported_claims": unsupported, "flagged_citations": flagged,
-            "quality": quality(accuracy, row_hallucination(counts)),
+            "quality": quality(accuracy, row_rates["hallucination_rate"]),
+            "incomplete": int(result.incomplete), "incomplete_reasons": result.incomplete_reasons,
             "cost_usd": result.cost_usd, "judge_cost_usd": judges_cost(judge, point_judge) - judge_before,
             "latency_ms": result.latency_ms, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
             "step_status": step_status(result.steps), "error_steps": failed_steps(result.steps)}
@@ -295,7 +333,8 @@ def error_row(scenario, error):
     row.update({"id": scenario["id"], "category": scenario.get("category", ""), "accuracy": 0.0,
                 "error": clean_error(f"{type(error).__name__}: {error}")[:300], "error_type": type(error).__name__,
                 "daily_limit": daily_limit(error), "points_total": len(scenario["key_points"]),
-                "missed_points": [], "failed_checks": [], "flagged_citations": [], "step_status": step_status(steps),
+                "missed_points": [], "failed_checks": [], "flagged_citations": [], "incomplete_reasons": [],
+                "step_status": step_status(steps),
                 "error_steps": failed_steps(steps), "answer": None})
     return row
 
@@ -370,7 +409,8 @@ def answer_record(result):
     return {"plan": result.plan, "not_allowed": result.not_allowed, "open_questions": result.open_questions,
             "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd,
             "topics": result.topics, "queries": result.queries, "sources": result.sources, "mode": result.mode,
-            "steps": result.steps, "dropped": result.dropped}
+            "steps": result.steps, "dropped": result.dropped, "incomplete": result.incomplete,
+            "incomplete_reasons": result.incomplete_reasons}
 
 
 def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points="keyword",
@@ -424,16 +464,23 @@ def share(part, whole):
     return round(part / whole, 4) if whole else 0.0
 
 
+def row_parts(row):
+    return {"quotes": produced(row), "rejected": row["rejected"], "claims": row.get("answer_claims", 0),
+            "unbacked": row.get("unbacked_claims", 0)}
+
+
 def summarize(rows):
     ok = [r for r in rows if not r["error"]]
-    made = sum(produced(r) for r in ok)
     latencies = [r["latency_ms"] for r in ok]
     cost = sum(r["cost_usd"] for r in rows)
     accuracy = share(sum(r["accuracy"] for r in rows), len(rows))
-    hallucination_rate = share(sum(r["rejected"] for r in ok), made)
-    return {"scenarios": len(rows), "errors": len(rows) - len(ok),
-            "accuracy": accuracy, "hallucination_rate": hallucination_rate,
-            "quality": quality(accuracy, hallucination_rate),
+    found = rates([row_parts(r) for r in ok])
+    return {"scenarios": len(rows), "errors": len(rows) - len(ok), "incomplete": sum(r.get("incomplete", 0) for r in ok),
+            "accuracy": accuracy, "hallucination_rate": found["hallucination_rate"],
+            "quote_rejection_rate": found["quote_rejection_rate"], "unbacked_claim_rate": found["unbacked_claim_rate"],
+            "answer_claims": sum(r.get("answer_claims", 0) for r in ok),
+            "unbacked_claims": sum(r.get("unbacked_claims", 0) for r in ok),
+            "quality": quality(accuracy, found["hallucination_rate"]),
             "verified": sum(r["verified"] for r in ok), "fixed": sum(r["fixed"] for r in ok),
             "repaired": sum(r.get("repaired", 0) for r in ok),
             "rejected": sum(r["rejected"] for r in ok), "removed": sum(r.get("removed", 0) for r in ok),
@@ -488,22 +535,32 @@ class SavedAnswer:
     not_allowed: list
     open_questions: list
     citation_counts: dict
+    incomplete: bool = False
+    incomplete_reasons: list = field(default_factory=list)
+
+
+def saved_answer(answer):
+    return SavedAnswer(answer["plan"], answer["not_allowed"], answer["open_questions"], answer["citation_counts"],
+                       answer.get("incomplete", False), answer.get("incomplete_reasons", []))
 
 
 def load_answers(path):
     with open(path, encoding="utf-8") as f:
         saved = json.load(f)
-    return {a["id"]: SavedAnswer(a["answer"]["plan"], a["answer"]["not_allowed"], a["answer"]["open_questions"],
-                                 a["answer"]["citation_counts"]) for a in saved if a.get("answer")}
+    return {a["id"]: saved_answer(a["answer"]) for a in saved if a.get("answer")}
 
 
 def format_summary(summary, rows):
     lines = [f"scenarios={summary['scenarios']} errors={summary['errors']}",
              f"accuracy={summary['accuracy']:.2f} quality={summary['quality']:.2f}",
-             f"hallucination_rate={summary['hallucination_rate']:.2f} (verified={summary['verified']} "
+             f"hallucination_rate={summary['hallucination_rate']:.2f} (rejected quotes {summary['rejected']} + "
+             f"unbacked claims {summary['unbacked_claims']}, over {produced(summary)} quotes + "
+             f"{summary['answer_claims']} claims)",
+             f"quote_rejection_rate={summary['quote_rejection_rate']:.2f} (verified={summary['verified']} "
              f"fixed={summary['fixed']} repaired={summary['repaired']} rejected={summary['rejected']})",
-             f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f} removed_by_check={summary['removed']} "
-             f"moved_to_open_questions={summary.get('moved', 0)}",
+             f"unsupported_claim_rate(word overlap)={summary['unsupported_claim_rate']:.2f} "
+             f"removed_by_check={summary['removed']} moved_to_open_questions={summary.get('moved', 0)}",
+             f"incomplete_answers={summary['incomplete']}",
              f"cost_total=${summary['total_cost_usd']:.4f} cost_per_answer=${summary['cost_per_answer_usd']:.4f} "
              f"judge_cost=${summary['judge_cost_usd']:.4f}",
              f"latency_mean={summary['latency_mean_ms']}ms latency_p95={summary['latency_p95_ms']}ms"]
@@ -511,7 +568,9 @@ def format_summary(summary, rows):
         if r["error"]:
             lines.append(f"ERROR {r['id']}: {r['error']}")
             lines += [f"  {note}" for note in r.get("error_steps", [])]
-        elif r["missed_points"] or r["failed_checks"] or r["flagged_citations"]:
+        elif r.get("incomplete"):
+            lines.append(f"INCOMPLETE {r['id']}: {'; '.join(r['incomplete_reasons'])}")
+        if not r["error"] and (r["missed_points"] or r["failed_checks"] or r["flagged_citations"]):
             lines.append(f"FAIL {r['id']}: accuracy={r['accuracy']:.2f} missed={len(r['missed_points'])} "
                          f"checks={r['failed_checks']} flagged={len(r['flagged_citations'])}")
     return "\n".join(lines)

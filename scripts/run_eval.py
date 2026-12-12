@@ -69,7 +69,10 @@ def side_paths(path):
 
 
 def print_row(row):
-    status = row["error"] or f"accuracy={row['accuracy']:.2f} rejected={row['rejected']} unsupported={row['unsupported_claims']}"
+    status = row["error"] or (f"accuracy={row['accuracy']:.2f} rejected={row['rejected']} "
+                              f"unbacked_claims={row['unbacked_claims']} hallucination={row['hallucination_rate']:.2f}")
+    if row.get("incomplete"):
+        status += " INCOMPLETE"
     print(f"{row['id']}: {status}", flush=True)
 
 

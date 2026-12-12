@@ -94,7 +94,8 @@ def test_quality_is_accuracy_times_clean_citations():
 def test_row_quality_uses_the_row_hallucination_rate():
     result = make_result({"verified": 3, "fixed": 0, "rejected": 1})
     row = score_result(scenario([STATIC_POINT]), result, ({}, 1.0))
-    assert row["accuracy"] == 1.0 and row["quality"] == 0.75
+    assert row["quote_rejection_rate"] == 0.25 and row["unbacked_claims"] == 2
+    assert row["hallucination_rate"] == 0.5 and row["accuracy"] == 1.0 and row["quality"] == 0.5
 
 
 def test_point_judge_cost_is_kept_apart_from_answer_cost():

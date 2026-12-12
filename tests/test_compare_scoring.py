@@ -56,7 +56,7 @@ def test_compare_counts_each_disagreement(mock_llm, make_cfg, answers_file):
     assert scores["keyword"]["accuracy"] == 0.5
     assert scores["judge"]["accuracy"] == 0.75
     assert scores["either"]["accuracy"] == 1.0
-    assert scores["either"]["quality"] == 0.875
+    assert scores["either"]["quality"] == 0.6364
 
 
 def test_scenarios_without_answers_are_skipped(mock_llm, make_cfg):
@@ -73,7 +73,8 @@ def test_budget_cap_turns_calls_into_errors(mock_llm, make_cfg, answers_file):
 
 def write_config(tmp_path, mock_llm):
     model = {"id": "mock", "api": "openai", "base_url": mock_llm.url + "/v1", "api_key_env": "", "model": "fake",
-             "price_per_million_tokens": {"input": 1, "output": 2}, "limits": {"timeout_s": 2}}
+             "price_per_million_tokens": {"input": 1, "output": 2},
+             "limits": {"timeout_s": 2, "requests_per_minute": 600, "tokens_per_minute": 1_000_000}}
     path = tmp_path / "models.yaml"
     path.write_text(yaml.safe_dump({"models": [model]}), encoding="utf-8")
     return str(path)

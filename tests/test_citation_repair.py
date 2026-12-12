@@ -1,6 +1,6 @@
 import pytest
 
-from app.evaluate import row_hallucination
+from app.evaluate import quote_rejection_rate
 from app.pipeline import SYSTEM_PROMPT, UNCITED_NOTE, Resources, run_plan
 from app.verify import check_quote
 from tests.plan_replies import DOC_03, GOOD_NOT_ALLOWED, SCENARIO, STATIC_IP_QUOTE, citation, reply_with
@@ -59,11 +59,11 @@ def test_quote_not_in_any_excerpt_is_rejected_even_if_close_to_corpus(mock_llm, 
 
 def test_repaired_quotes_count_as_produced_not_rejected():
     counts = {"verified": 6, "fixed": 1, "repaired": 2, "rejected": 1}
-    assert row_hallucination(counts) == pytest.approx(0.1)
+    assert quote_rejection_rate(counts) == pytest.approx(0.1)
 
 
 def test_old_counts_without_repaired_still_work():
-    assert row_hallucination({"verified": 3, "fixed": 0, "rejected": 1}) == pytest.approx(0.25)
+    assert quote_rejection_rate({"verified": 3, "fixed": 0, "rejected": 1}) == pytest.approx(0.25)
 
 
 def test_draft_prompt_asks_for_quote_from_one_excerpt():
