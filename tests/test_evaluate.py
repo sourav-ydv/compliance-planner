@@ -309,7 +309,7 @@ def test_full_eval_against_mock_does_not_crash(mock_llm, make_cfg, resources):
 
 def chain_reply():
     return chain_replies(analysis_reply(["static ip api key"]), reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED),
-                         verdicts_reply(True, False))
+                         verdicts_reply(False, True))
 
 
 def test_model_pacers_keep_separate_budgets(make_cfg):

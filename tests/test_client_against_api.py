@@ -74,9 +74,9 @@ def test_sync_client_against_running_server(make_cfg, mock_llm, resources):
 
 def test_client_reads_per_step_usage_from_real_api(make_cfg, mock_llm, resources):
     mock_llm.reply = chain_replies(analysis_reply(["static ip"]), reply_with(GOOD_PLAN, GOOD_NOT_ALLOWED),
-                                   verdicts_reply(True, False))
+                                   verdicts_reply(False, True))
     result = call(create_app(make_cfg(), resources), SCENARIO)
     assert [(m.step, m.status) for m in result.usage.models] == [("analyse", "ok"), ("draft 1", "ok"), ("check", "ok")]
     assert result.usage.cost_usd == pytest.approx(sum(m.cost_usd for m in result.usage.models), abs=1e-5)
-    assert result.citation_counts.removed == 1 and result.not_allowed == []
-    assert result.open_questions[-1].question.startswith("Give a static IP")
+    assert result.citation_counts.removed == 1 and result.plan == []
+    assert result.open_questions[-1].question.startswith("Collect a static IP")

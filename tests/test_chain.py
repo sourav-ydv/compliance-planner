@@ -83,11 +83,11 @@ def test_analyse_model_error_falls_back(mock_llm, make_cfg, resources):
 
 
 def test_check_removes_citation_that_does_not_support_claim(mock_llm, make_cfg, resources):
-    mock_llm.reply = good_chain(verdicts_reply(True, False))
+    mock_llm.reply = good_chain(verdicts_reply(False, True))
     result = run_plan(SCENARIO, make_cfg(), resources, today="2026-12-08")
-    assert result.plan[0]["citations"] and result.plan[0]["unsupported"] is False
-    assert result.not_allowed == []
-    assert result.open_questions[-1]["question"].startswith("Give a static IP to clients who are not tech-savvy")
+    assert result.plan == []
+    assert result.not_allowed[0]["citations"] and result.not_allowed[0]["unsupported"] is False
+    assert result.open_questions[-1]["question"].startswith("Collect a static IP from each client")
     assert result.citation_counts == {"verified": 2, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 1,
                                       "moved": 1}
     assert [d["status"] for d in result.dropped] == ["removed_by_check"]
@@ -215,7 +215,7 @@ def test_read_verdicts_ignores_broken_entries():
 
 def test_quote_numbers_match_between_prompt_and_verdicts():
     items = [{"step": "a", "why": "b", "citations": [{"quote": "q1"}, {"quote": "q2"}]},
-             {"what": "c", "citations": [{"quote": "q3"}]}]
+             {"step": "c", "why": "", "citations": [{"quote": "q3"}]}]
     prompt = build_check_prompt(items, "2026-12-08")
     assert 'Q1: "q1"' in prompt and 'Q3: "q3"' in prompt and "Claim C2: c" in prompt
     assert apply_verdicts(items, {"Q2": False, "Q3": False}) == 2

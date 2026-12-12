@@ -79,8 +79,13 @@ Reply with one JSON object and nothing else, in this shape:
 This is an engineering exercise, not legal advice."""
 
 CHECK_PROMPT = """You review the citations of a compliance answer. Each claim is followed by the quotes cited for it.
-For each quote, decide if the quote on its own states or directly backs its claim. A quote that is about something else,
-or only shares some words with the claim, does not support it.
+A claim marked "Not allowed:" says the action is forbidden or not permitted.
+For each quote, decide only if it must be removed. Set "supports" to false ONLY when the quote is about a clearly
+different topic, or when it contradicts the claim.
+Keep the quote (true) when it states the rule, restriction, condition or requirement behind the claim, even indirectly
+or in the opposite wording. For example, a rule that says X is only allowed through Y supports a claim that X through Z
+is not allowed.
+A quote does not need to repeat the claim's words. When unsure, keep it.
 Reply with one JSON object and nothing else, with one entry for every quote id, in this shape:
 {"verdicts": [{"id": "Q1", "supports": true}]}"""
 
@@ -483,11 +488,17 @@ def claim_text(item):
     return f"{item.get('step', '')} {item.get('why', '')}"
 
 
+def check_claim(item):
+    if "what" in item:
+        return f"Not allowed: {item.get('what', '')}"
+    return claim_text(item)
+
+
 def build_check_prompt(items, today):
     lines = [f"Today's date: {today}", ""]
     n = 0
     for c, item in enumerate(items, 1):
-        lines.append(f"Claim C{c}: {claim_text(item)}")
+        lines.append(f"Claim C{c}: {check_claim(item)}")
         for citation in item["citations"]:
             n += 1
             lines.append(f"  Q{n}: \"{citation['quote']}\"")
@@ -505,10 +516,14 @@ def read_verdicts(text):
 def apply_verdicts(items, verdicts, dropped=None):
     removed, n = 0, 0
     for item in items:
+        ids = [f"Q{n + i}" for i in range(1, len(item["citations"]) + 1)]
+        n += len(ids)
+        rejected = [verdicts.get(q) is False for q in ids]
+        if "what" in item and rejected and all(rejected):
+            rejected[-1] = False
         kept = []
-        for citation in item["citations"]:
-            n += 1
-            if verdicts.get(f"Q{n}") is False:
+        for citation, drop in zip(item["citations"], rejected):
+            if drop:
                 removed += 1
                 if dropped is not None:
                     dropped.append(dropped_entry(claim_text(item), citation, "removed_by_check"))
