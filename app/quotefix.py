@@ -10,6 +10,9 @@ MIN_WORDS = 3
 MAX_WORDS = 40
 SENTENCE_ENDS = (".", ";", ":")
 NEGATIONS = {"not", "no", "never", "nor", "neither", "none", "cannot", "without", "dont", "doesnt", "wont", "shant"}
+GUARDED = NEGATIONS | {"may", "should", "can", "only", "all", "any", "every", "each", "unless",
+                       "except", "mandatory", "mandatorily", "optional", "permitted", "prohibited", "allowed"}
+PREFIXES = ("un", "non", "in", "dis", "im", "ir", "il")
 
 
 def keyed_words(text):
@@ -17,8 +20,20 @@ def keyed_words(text):
     return [(w, k) for w, k in words if k]
 
 
-def negations(keys):
-    return Counter(k for k in keys if k in NEGATIONS)
+def changed_words(qkeys, span):
+    quote, text = Counter(qkeys), Counter(span)
+    return set(quote - text), set(text - quote)
+
+
+def flipped(a, b):
+    return any(a == p + b or b == p + a for p in PREFIXES)
+
+
+def meaning_kept(qkeys, span):
+    extra, missing = changed_words(qkeys, span)
+    if (extra | missing) & GUARDED:
+        return False
+    return not any(flipped(a, b) for a in extra for b in missing)
 
 
 def window_span(qkeys, keys, start, size):
@@ -46,7 +61,7 @@ def close_enough(qkeys, keys, span):
         return False
     if end - start > MAX_STRETCH * len(qkeys) + 2:
         return False
-    return negations(keys[start:end]) == negations(qkeys)
+    return meaning_kept(qkeys, keys[start:end])
 
 
 def widen(words, start, end):

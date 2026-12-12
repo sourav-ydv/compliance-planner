@@ -71,3 +71,15 @@ def test_widening_skips_a_cut_word_at_chunk_start():
     text = "gos developed by Algo Providers need to be hosted on the Trading platform of the broker."
     _, quote = repair_quote("hosted on the Trading", [hit(text)])
     assert quote.startswith("developed by")
+
+
+def test_changed_modal_or_scope_word_is_not_repaired():
+    for quote in ["clients may mandatorily provide the stockbroker with a static IP address(es)",
+                  "the broker will ensure that non-registered algos are run all through one of the predefined API keys.",
+                  "Other API keys can be used only for unregistered algos."]:
+        assert repair_quote(quote, [hit(TEXT)]) is None, quote
+
+
+def test_dropped_scope_word_is_not_repaired():
+    quote = "the broker will ensure that non-registered algos are run through one of the predefined API keys."
+    assert repair_quote(quote, [hit(TEXT)]) is None
