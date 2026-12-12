@@ -2,7 +2,7 @@
 
 Turns a business scenario about algorithmic trading in India into a compliance plan, backed by citations from SEBI and NSE documents.
 
-Status: all parts of the assignment are built, and I submitted it on 11 Dec 2026. Small fixes after that are listed in NOTES.md. Write-up: `docs/writeup.pdf`.
+Status: all parts of the assignment are built, and I submitted it on 11 Dec 2026. On 12 Dec I fixed how citations are checked and made the check step careful (see Citation rules and diagnosis). Everything after the submission is listed in NOTES.md. Write-up: `docs/writeup.pdf`.
 
 ## Setup
 
@@ -31,7 +31,7 @@ data/registry.json records every document's date, authority and status, and how 
 
 ## Checking citations
 
-Every quote in an answer is checked against the text of the cited page (`app/verify.py`). A quote that is not on the page is flagged as unsupported, and one found on a different page of the same document gets its page corrected.
+Every quote in an answer is checked against the text of the cited page (`app/verify.py`). A quote that is not on the page is dropped and counted, and one found on a different page of the same document gets its page corrected.
 
 ## Evaluation scenarios
 
@@ -46,7 +46,7 @@ With the venv active, from the repo root:
     python scripts/ingest.py
     pytest -q
 
-Expected: `771 passed`. The full run takes about 10 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
+Expected: `810 passed`. The full run takes about 8 to 10 minutes on a fresh venv on my Windows laptop (a faster machine can be quicker). No key and no internet are needed, every model call goes to the mock server.
 
 `pip install -e client` installs the Python client in editable mode, so the client tests use the code in `client/`.
 
@@ -72,7 +72,7 @@ You can also copy `.env.example` to `.env` (it is git-ignored). A wrong config g
 
 `POST /v1/plan` takes a business scenario and returns a plan, a not-allowed list, open questions and usage.
 
-How it works in short: the scenario is searched in the documents (BM25, with old documents ranked lower), the best excerpts go into a prompt together with today's date and each document's status, and the model answers in JSON. The full chain (analyse, draft per topic, check) is in "How a plan is made" and "Per-topic drafting" below. Every quote is then checked against the cited page. A quote on the wrong page gets the right page, and a quote that is not in the documents is dropped. A plan step left with no verified citation is marked `"unsupported": true`.
+How it works in short: the scenario is searched in the documents (BM25, with old documents ranked lower), the best excerpts go into a prompt together with today's date and each document's status, and the model answers in JSON. The full chain (analyse, draft per topic, check) is in "How a plan is made" and "Per-topic drafting" below. Every quote is then checked against the cited page. A quote on the wrong page gets the right page, and a quote that is not in the documents is dropped. A plan step or not-allowed item left with no verified citation is moved to `open_questions` with a "Not confirmed" note.
 
 Setup (PowerShell, repo root, venv active):
 
@@ -184,7 +184,7 @@ Each request runs up to three model steps:
 
 1. **analyse**: a call reads the scenario, today's date and a short outline of the documents, and returns up to 6 topics with 1 or 2 search queries each (see Per-topic drafting). If the reply is broken or the call fails, the pipeline just searches with the scenario text and notes `analyse=fallback`.
 2. **draft**: in topics mode (the default) each topic gets its own search and draft call, see Per-topic drafting. In single mode the scenario plus every query goes through the BM25 retriever. The lists are merged by taking turns (best hit of each query, then the second best, and so on), with at most 5 excerpts per document and 12 in total (`PLAN_TOP_K` changes it). This used to be reciprocal rank fusion, see Retrieval recall for why it changed. The model writes the plan from these excerpts and must cover each topic or put it in open questions. Every quote is checked with `check_quote` as before.
-3. **check**: a small call sees only the claims and their verified quotes and says for each quote if it really supports its claim. A quote that does not is removed. A claim with no quote left is kept but marked `"unsupported": true`. If the call fails the draft is kept and the step is marked `skipped`.
+3. **check**: a small call sees only the claims and their verified quotes and removes a quote only if it is clearly about something else or contradicts its claim (see Citation rules and diagnosis). A plan step with no quote left moves to open questions. If the call fails the draft is kept and the step is marked `skipped`.
 
 ### Picking a model per step
 
@@ -421,6 +421,8 @@ My result (10 Dec, Groq free, 120b and 20b, 6 scenarios, budget $1, spent $0.08)
 
 Screen on 11 Dec (Groq free): the 20b scored quality 0.33 and the Qwen model about 0.5, so the 120b is still the only model near the 0.8 target. Some Qwen calls in that run hit Groq's output token limit (see Output tokens per minute), so a clean Qwen rerun is still pending.
 
+A new 6-scenario optimize run with the 12 Dec citation fixes and the careful check step is planned for 13 Dec (pending). Until it finishes cleanly, the 10 Dec result above stays official.
+
 Rerun with quote repair (11 Dec, 120b only, 6 scenarios): it was cut short by Groq's limit of 200,000 tokens per day for the 120b. Scenario 6 failed with a 429. The 5 scenarios that finished scored 0.71, 0.60, 0.65, 0.83 and 0.67, mean about 0.69. That is noisy and not better than 0.74, so I kept the 10 Dec result. Optimize did what it should: a run with errors does not overwrite a valid `selected.yaml`, so the file was left as it was.
 
 ### When optimize says errors=N
@@ -535,3 +537,15 @@ The draft model cites an excerpt by number. The code takes the document and page
 A plan or not_allowed item with no valid quote left is moved to open_questions with the note "Not confirmed". Every rejected quote is saved in reports\answers_*.json under dropped. To see them, and which missed points were retrieval or draft misses:
 
     python scripts\diagnose.py reports\answers_groq-gpt-oss-120b_analyse-draft-check_topics.json
+
+The check step is careful now. It drops a quote only when the quote is about something clearly different or contradicts the claim, and keeps it when unsure. A quote that states the rule behind the claim counts, even in opposite wording (for example "only through the broker's server" backs "not on your own server"). Not-allowed claims are shown to the check model as "Not allowed: ...", and the last quote of a not-allowed item is never dropped, because it already passed `check_quote` and losing a real prohibition is worse than keeping a warning.
+
+My 12 Dec runs on the same 3 hard dev scenarios (ex1 to ex3, gpt-oss-120b, topics mode, keyword scoring):
+
+| Run | Accuracy | Hallucination | Quality | Removed by check | Moved to open questions | Cost per answer |
+|---|---|---|---|---|---|---|
+| Three steps, old check | 0.38 | 0.01 | 0.38 | 9 | 7 | $0.0082 |
+| Analyse and draft only (no check) | 0.42 | 0.01 | 0.42 | - | - | $0.0075 |
+| Three steps, careful check | 0.47 | 0.02 | 0.46 | 1 | 3 | $0.0088 |
+
+In the careful-check run 88 quotes were verified, 3 repaired and 2 rejected. Three scenarios is a small and noisy set: ex1 scored 0.14, 0.43 and 0.14 in the three runs. `diagnose.py` on the last run found 5 retrieval misses, 4 draft misses and 3 partly retrieved points, so the rest of the gap is mostly search, not the check. These numbers are not comparable with the 6-scenario optimize result.
