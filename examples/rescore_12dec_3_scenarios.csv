@@ -1,0 +1,4 @@
+id,file,accuracy,quotes,rejected,claims,unbacked,quote_rejection_rate,hallucination_rate,quality,incomplete
+ex1_broker_client_python,answers_groq-gpt-oss-120b_analyse-draft-check_topics.json,0.1429,33,0,22,0,0.0,0.0,0.1429,0
+ex2_ra_black_box_multi_broker,answers_groq-gpt-oss-120b_analyse-draft-check_topics.json,0.6,30,2,21,3,0.0667,0.098,0.5412,0
+ex3_unregistered_fintech_shared_key,answers_groq-gpt-oss-120b_analyse-draft-check_topics.json,0.6667,30,0,18,0,0.0,0.0,0.6667,0
