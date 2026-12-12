@@ -77,3 +77,15 @@ def test_removed_count_is_parsed():
 def test_repaired_count_is_read():
     result = parse_plan_response({"citation_counts": {"verified": 2, "repaired": 3}})
     assert result.citation_counts.repaired == 3 and result.citation_counts.rejected == 0
+
+
+def test_old_response_is_complete_by_default():
+    result = parse_plan_response(PLAN_JSON)
+    assert result.incomplete is False and result.incomplete_reasons == []
+
+
+def test_incomplete_flag_and_reasons_are_parsed():
+    data = dict(PLAN_JSON, incomplete=True, incomplete_reasons=["topics 4-6 skipped: budget", "check skipped: budget"])
+    result = parse_plan_response(data)
+    assert result.incomplete is True
+    assert result.incomplete_reasons == ["topics 4-6 skipped: budget", "check skipped: budget"]

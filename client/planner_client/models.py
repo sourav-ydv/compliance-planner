@@ -70,6 +70,7 @@ class CitationCounts:
     rejected: int = 0
     removed: int = 0
     repaired: int = 0
+    moved: int = 0
 
 
 @dataclass
@@ -79,6 +80,8 @@ class PlanResponse:
     open_questions: list[OpenQuestion]
     usage: Usage
     citation_counts: CitationCounts
+    incomplete: bool = False
+    incomplete_reasons: list[str] = field(default_factory=list)
 
 
 def parse_citations(items):
@@ -114,7 +117,7 @@ def parse_usage(data):
 
 def parse_counts(data):
     return CitationCounts(data.get("verified", 0), data.get("fixed", 0), data.get("rejected", 0),
-                          data.get("removed", 0), data.get("repaired", 0))
+                          data.get("removed", 0), data.get("repaired", 0), data.get("moved", 0))
 
 
 def parse_plan_response(data):
@@ -124,4 +127,6 @@ def parse_plan_response(data):
         open_questions=[parse_question(i) for i in data.get("open_questions", [])],
         usage=parse_usage(data.get("usage") or {}),
         citation_counts=parse_counts(data.get("citation_counts") or {}),
+        incomplete=bool(data.get("incomplete", False)),
+        incomplete_reasons=list(data.get("incomplete_reasons") or []),
     )
