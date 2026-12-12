@@ -12,7 +12,7 @@ A request runs five steps. Three call a model, two are plain code.
 4. **Verify (code).** `check_quote` looks for every quote on its cited page. A quote on the wrong page gets the right page. A near-miss quote is repaired from the excerpts, unless a word like not, may, only or all changed. Anything else is dropped, counted and saved. This gives a hallucination rate that does not depend on a model.
 5. **Check (model).** Sees only claims and their verified quotes and removes a quote only if it is off topic or contradicts its claim. When unsure it keeps it. An item left with no quote moves to open questions as "Not confirmed", never given an invented one.
 
-Search and quote checking are code because code is exact and free. Model steps are separate so the optimizer can pick a model for each. Every call goes through a per-model limiter, retries, a fallback model and a budget ledger. 810 tests run with no key against a fake model server that speaks both API formats.
+Search and quote checking are code because code is exact and free. Model steps are separate so the optimizer can pick a model for each. Every call goes through a per-model limiter, retries, a fallback model and a budget ledger. 842 tests run with no key against a fake model server that speaks both API formats.
 
 ## 2. How documents are prepared and found
 
@@ -20,19 +20,13 @@ Search and quote checking are code because code is exact and free. Model steps a
 
 `data/registry.json` records each document's date, status and links (amends, replaces, clarifies). Search is BM25 that I wrote by hand. The score is multiplied by the status (in force 1.0, partly amended 0.9, superseded 0.3), so old rules sink but can still be found, and each hit lists the newer documents that change it. At most 5 hits come from one document. Several queries are merged by taking turns. I first used reciprocal rank fusion, but it pushed general pages above the specific ones.
 
-I measure retrieval on its own: `eval/point_pages.json` maps each key point to the pages it needs, and `scripts/retrieval_recall.py` checks if those pages reach the prompt, with no model call. Recall over 20 scenarios went from 0.44 (old chunks, 8 excerpts) to 0.50 (new chunks, 12 excerpts), and to 0.71 with good queries. That told me the misses came from queries, not from a lack of embeddings, so I did not add a vector database.
+`scripts/retrieval_recall.py` checks, with no model call, if the pages each key point needs (`eval/point_pages.json`) reach the prompt. Recall over 20 scenarios went from 0.44 (old chunks, 8 excerpts) to 0.50 (new chunks, 12 excerpts), and to 0.71 with good queries. That told me the misses came from queries, not from a lack of embeddings, so I did not add a vector database.
 
 ## 3. How the model search works
 
-`optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget-usd 5` picks a model per step. Trying all combinations is too costly (6 models and 3 steps is 216 combinations, each on 20 scenarios), so it goes in stages:
+`optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget-usd 5` picks a model per step. Trying all combinations is too costly (6 models and 3 steps is 216 combinations, each on 20 scenarios), so it goes in stages: skip models with no key (free); screen each model on all steps on one scenario per category and drop errors and quality below the bar minus 0.15; try mixes (a better kept model on draft, the cheapest on analyse and check); run the full set on at most 3 finalists, cheapest first, and stop at the first that meets the bar; if none does, pick the best quality and write `met_min_quality: false`.
 
-1. Skip models with no key (free).
-2. Screen: each model runs all steps on a small set, one scenario per category. Drop errors and quality below the bar minus 0.15.
-3. Mix: each kept model that beat the cheapest one gets the draft step, with the cheapest model on analyse and check.
-4. Full run on at most 3 finalists, cheapest first, and stop at the first that meets the bar.
-5. If none does, pick the best quality and write `met_min_quality: false`.
-
-Quality = accuracy x (1 - hallucination rate). A key point counts if its keywords appear, and on a miss a judge model decides. One budget ledger covers every call, judge calls included. Each call reserves its worst-case cost first, so the search cannot overspend, and a full run is skipped if its estimate does not fit. Results from my Groq free key (only gpt-oss-120b and 20b, budget $1, full run on 6 scenarios):
+Quality = accuracy x (1 - hallucination rate). The 10 Dec run below used the old rate (rejected quotes / all quotes); section 7 has the new one. A key point counts if its keywords appear, and on a miss a judge model decides. One budget ledger covers every call, judge calls included. Each call reserves its worst-case cost first, so the search cannot overspend, and a full run is skipped if its estimate does not fit. Results from my Groq free key (only gpt-oss-120b and 20b, budget $1, full run on 6 scenarios):
 
 | Candidate (all three steps) | Stage | Accuracy | Hallucination | Quality | Cost per answer | Outcome |
 |---|---|---|---|---|---|---|
@@ -40,7 +34,7 @@ Quality = accuracy x (1 - hallucination rate). A key point counts if its keyword
 | gpt-oss-120b | screen, 2 scenarios | 0.59 | 0.06 | 0.55 | $0.0106 | kept |
 | gpt-oss-120b | full, 6 scenarios | 0.81 | 0.08 | 0.74 | $0.0096 | chosen |
 
-Spent $0.0785 of the $1 cap (10 Dec). The bar of 0.8 was not reached, and `config/selected.yaml` says so. Six scenarios is a small sample. A rerun on 11 Dec hit Groq's free limit of 200,000 tokens a day for the 120b (scenario 6 failed with a 429), so the 10 Dec result stands; a run with errors never overwrites a valid `selected.yaml`. A rerun with the 12 Dec fixes is planned for 13 Dec.
+Spent $0.0785 of the $1 cap (10 Dec). The bar of 0.8 was not reached, and `config/selected.yaml` says so. This is 6 of 20 scenarios with the old hallucination rate, so it is not a full-set result. A rerun on 11 Dec hit Groq's free limit of 200,000 tokens a day for the 120b, so the 10 Dec result stands; a run with errors never overwrites a valid `selected.yaml`.
 
 ## 4. Cost per answer before and after
 
@@ -49,7 +43,7 @@ Spent $0.0785 of the $1 cap (10 Dec). The bar of 0.8 was not reached, and `confi
 | Before | one search, 6 excerpts, one draft call (120b) | $0.0017 | keyword accuracy 0.36, hallucination 0.03 (3 scenarios) |
 | After | analyse, draft per topic, check, all on 120b | $0.0096 | accuracy 0.81, hallucination 0.08 (6 scenarios) |
 
-Cost went up about 5.6 times. The two accuracy numbers use different scoring and scenarios, so the fair comparison is the same 3 scenarios with the same 120b judge: 0.37 before, 0.50 after. What drove the cost: topics mode makes about 8 model calls per answer instead of 1 and uses about 19,000 tokens, and the check step adds one more call. The optimizer was willing to pick the cheaper 20b ($0.0047), but it scored quality 0.26, far under the bar. On this task, saving money meant losing most of the answer, so the search chose quality. Prices are the real list prices in the config, even though my key is free. The check step costs about $0.001 per answer. On 12 Dec (3 hard scenarios) the old check hurt (0.38 with it, 0.42 without); the careful check gave 0.47 at $0.0088.
+Cost went up about 5.6 times. The two accuracy numbers use different scoring and scenarios; on the same 3 scenarios with the same 120b judge it was 0.37 before, 0.50 after. Topics mode makes about 8 model calls per answer instead of 1 and uses about 19,000 tokens. The optimizer was willing to pick the cheaper 20b ($0.0047), but it scored quality 0.26, far under the bar. On this task, saving money meant losing most of the answer, so the search chose quality. Prices are real list prices, even though my key is free. On 12 Dec (3 hard scenarios) the old check hurt (0.38 with it, 0.42 without); the careful check gave 0.47 at $0.0088.
 
 ## 5. One wrong answer and how I caught it
 
@@ -58,14 +52,15 @@ I added the analyse step and expected accuracy to go up. On the same 3 scenarios
 ## 6. What broke under parallel load or provider failure
 
 - **Budget ledger refused too much.** Under a budget that fits about 10 requests it refused 22 of 25, because 25 calls in flight each held a worst-case reservation. Now a call waits for calls in flight to finish and is refused only if spent plus its worst case is over the total. On 10 Dec: budget $0.009079, spent $0.007941, 8 answered, 17 clean 402s, never over.
-- **Totals did not add up.** Ledger and summed request costs differed by $0.000009 (rounding to 6 decimals). Now 8 decimals, and the 25-parallel run matches exactly ($0.022698, 100 calls).
+- **Totals did not add up.** Ledger and summed request costs differed by $0.000009 (6-decimal rounding). Now 8 decimals; the 25-parallel run matches exactly ($0.022698, 100 calls).
 - **Real Groq.** gpt-oss spent its output tokens thinking, the JSON was cut off, and the retry hit the 8,000 tokens-per-minute limit, hiding the cause. Fixed with a finish-reason check, `reasoning_effort: low`, and a limiter that counts prompt plus max output tokens like Groq.
 - **Daily token limit.** One topics answer on the 120b uses about 20,000 tokens, so the free 200,000 a day is about 10 answers. A second optimize run on 10 Dec hit it and 3 of 6 scenarios failed after useless retries. Now a "per day" 429 is not retried and stops the search.
 - **Provider failure.** A draft model that only returns 429s, timeouts and 500s: retries with backoff and jitter (honouring Retry-After), then the fallback model answered 25 of 25. Peaks stayed under every limit (for example 22 of 30 requests per minute).
 
-## 7. What I would do with another week
+## 7. Reviewer feedback (12 Dec) and what changed
 
-The main limit is the free tier: only the 120b came near the bar, and 200,000 tokens a day is about 10 answers, so my sets are small and noisy (one scenario scored 0.14, 0.43 and 0.14 in three runs).
-
-- Better search: on 12 Dec `diagnose.py` found 5 retrieval misses, 4 draft misses and 3 partly retrieved points.
-- Run all 20 dev and 10 held-out scenarios over several days, and try a paid model on check by config only.
+- **Real example answers.** `examples/` has the saved answers, scores and diagnosis for ex1 to ex3 (12 Dec, 120b, topics, careful check). Every citation in them passed `check_quote`.
+- **Both rate limits.** Every model must set `requests_per_minute` and `tokens_per_minute`, or the config does not load.
+- **No silent partial plans.** If a cap or the budget skips a step, `/v1/plan` returns `incomplete: true` with reasons ("topics 4-6 skipped: budget"). If the draft cannot run at all it is still 402. Client, eval, load test and web page show it.
+- **Hallucination rate.** Now (rejected quotes + unbacked claims) / (quotes + claims); the old number stays as `quote_rejection_rate`. On ex1 to ex3: accuracy 0.47, hallucination 0.03 (quote rejection 0.02, unbacked claims 0.05), quality 0.45. `scripts/rescore.py` rescores saved answers offline and merges runs from different days. The report covers 3 of 20 scenarios so far.
+- **0.8 on all 20 scenarios: not met.** The free key gives about 200,000 tokens per model a day and one answer uses about 20,000, so 20 scenarios is about 400,000 tokens, two days. The 0.74 above is 6 scenarios with the old rate. Nothing is tied to Groq: a paid key runs the full set by config only.
