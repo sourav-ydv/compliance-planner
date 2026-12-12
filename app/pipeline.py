@@ -123,6 +123,8 @@ class PlanResult:
     sources: list = field(default_factory=list)
     mode: str = "single"
     dropped: list = field(default_factory=list)
+    incomplete: bool = False
+    incomplete_reasons: list = field(default_factory=list)
 
 
 class Chain:
@@ -145,10 +147,12 @@ class Chain:
         self.steps.append(s)
         return s
 
-    def mark(self, name, status, note, step=None):
+    def mark(self, name, status, note, step=None, cause=None):
         s = self.entry(name, step)
         s["status"] = status
         s["note"] = note[:300]
+        if cause:
+            s["cause"] = cause
 
     def check_budget(self, step, cfg, system, user, max_tokens):
         if self.max_cost_usd is None:
@@ -339,7 +343,7 @@ def analyse(chain, scenario, today, outline=""):
                             ANALYSE_MAX_TOKENS)
         return read_analysis(result.text)
     except BudgetExceeded as e:
-        chain.mark("analyse", "skipped", str(e))
+        chain.mark("analyse", "skipped", str(e), cause="budget")
     except (LLMError, BadModelOutput) as e:
         chain.mark("analyse", "fallback", f"{type(e).__name__}: {e}")
     return []
@@ -541,7 +545,7 @@ def check_support(chain, items, today, dropped=None):
         result = chain.call("check", CHECK_PROMPT, build_check_prompt(items, today), CHECK_MAX_TOKENS)
         return apply_verdicts(items, read_verdicts(result.text), dropped)
     except (BudgetExceeded, LLMError, BadModelOutput) as e:
-        chain.mark("check", "skipped", f"{type(e).__name__}: {e}")
+        chain.mark("check", "skipped", f"{type(e).__name__}: {e}", cause=failure_cause(e))
         return 0
 
 
@@ -619,9 +623,50 @@ def topic_hits(retriever, topic, k, used):
     return hits
 
 
-def skip_rest(chain, topics, start, note):
+def failure_cause(error):
+    if isinstance(error, BudgetExceeded):
+        return "budget"
+    return "daily limit" if daily_limit(error) else "error"
+
+
+def skip_rest(chain, topics, start, note, cause):
     for n in range(start, len(topics) + 1):
-        chain.mark(f"draft {n}", "skipped", note, "draft")
+        chain.mark(f"draft {n}", "skipped", note, "draft", cause)
+
+
+def topic_number(step):
+    name = step["step"]
+    return int(name.split()[1]) if name.startswith("draft ") else None
+
+
+def topic_label(numbers):
+    if len(numbers) == 1:
+        return f"topic {numbers[0]}"
+    return f"topics {numbers[0]}-{numbers[-1]}"
+
+
+def group_topics(topics):
+    groups = []
+    for n, how in topics:
+        if groups and groups[-1][1] == how and groups[-1][0][-1] == n - 1:
+            groups[-1][0].append(n)
+        else:
+            groups.append(([n], how))
+    return [f"{topic_label(numbers)} {how}" for numbers, how in groups]
+
+
+def incomplete_reasons(steps):
+    reasons, topics = [], []
+    for s in steps:
+        if s["status"] not in ("skipped", "failed"):
+            continue
+        how = f"{s['status']}: {s.get('cause', 'error')}"
+        n = topic_number(s)
+        if n is None:
+            reasons.append(f"{s['step']} {how}")
+        else:
+            topics.append((n, how))
+    return group_topics(topics) + reasons
 
 
 def draft_topics(chain, scenario, topics, resources, today, k):
@@ -637,13 +682,13 @@ def draft_topics(chain, scenario, topics, resources, today, k):
                                         resources.files))
         except BudgetExceeded as e:
             first_error = first_error or e
-            skip_rest(chain, topics, n, str(e))
+            skip_rest(chain, topics, n, str(e), "budget")
             break
         except (LLMError, BadModelOutput) as e:
             first_error = first_error or e
-            chain.mark(f"draft {n}", "failed", f"{type(e).__name__}: {e}", "draft")
+            chain.mark(f"draft {n}", "failed", f"{type(e).__name__}: {e}", "draft", failure_cause(e))
             if daily_limit(e):
-                skip_rest(chain, topics, n + 1, "skipped: daily limit reached")
+                skip_rest(chain, topics, n + 1, "skipped: daily limit reached", "daily limit")
                 break
     if not drafts:
         first_error.cost_usd = chain.spent()
@@ -678,8 +723,9 @@ def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=N
     if "check" in steps:
         counts["removed"] = check_support(chain, plan + not_allowed, today, dropped)
     plan, not_allowed, questions = move_uncited(plan, not_allowed, questions, counts)
+    reasons = incomplete_reasons(chain.steps)
     return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),
                       sum(s["output_tokens"] for s in chain.steps), chain.spent(),
                       int((time.perf_counter() - started) * 1000), models["draft"].id, counts, chain.steps,
                       [t["topic"] for t in topics], flat_queries(topics), [f"{h.doc_id}:{h.page}" for h in hits], mode,
-                      dropped)
+                      dropped, bool(reasons), reasons)

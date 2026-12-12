@@ -152,6 +152,8 @@ def create_app(cfg=None, resources=None, guard=None):
             "open_questions": result.open_questions,
             "usage": build_usage(result),
             "citation_counts": result.citation_counts,
+            "incomplete": result.incomplete,
+            "incomplete_reasons": result.incomplete_reasons,
         }
 
     @app.get("/", include_in_schema=False)

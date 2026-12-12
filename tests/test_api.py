@@ -36,7 +36,9 @@ def test_happy_path_shape(client, mock_llm):
     resp = post(client)
     assert resp.status_code == 200
     data = resp.json()
-    assert set(data) == {"plan", "not_allowed", "open_questions", "usage", "citation_counts"}
+    assert set(data) == {"plan", "not_allowed", "open_questions", "usage", "citation_counts", "incomplete",
+                         "incomplete_reasons"}
+    assert data["incomplete"] is False and data["incomplete_reasons"] == []
     assert data["plan"][0]["citations"][0]["page"] == 2
     usage = data["usage"]
     assert usage["input_tokens"] > 0 and usage["output_tokens"] > 0 and usage["cost_usd"] > 0
@@ -129,8 +131,10 @@ def test_unexpected_failure_is_500(make_cfg, resources, monkeypatch):
 
 def test_pick_model_uses_env(tmp_path, monkeypatch):
     path = tmp_path / "models.yaml"
-    path.write_text("models:\n  - {id: a, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2}}\n"
-                    "  - {id: b, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2}}\n")
+    path.write_text("models:\n  - {id: a, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2},\n"
+                    "    limits: {requests_per_minute: 30, tokens_per_minute: 8000}}\n"
+                    "  - {id: b, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2},\n"
+                    "    limits: {requests_per_minute: 30, tokens_per_minute: 8000}}\n")
     monkeypatch.setenv("PLAN_MODELS_FILE", str(path))
     monkeypatch.setenv("PLAN_MODEL", "b")
     assert pick_model().id == "b"
@@ -138,7 +142,8 @@ def test_pick_model_uses_env(tmp_path, monkeypatch):
 
 def test_pick_model_unknown_id_is_config_error(tmp_path, monkeypatch):
     path = tmp_path / "models.yaml"
-    path.write_text("models:\n  - {id: a, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2}}\n")
+    path.write_text("models:\n  - {id: a, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2},\n"
+                    "    limits: {requests_per_minute: 30, tokens_per_minute: 8000}}\n")
     monkeypatch.setenv("PLAN_MODELS_FILE", str(path))
     monkeypatch.setenv("PLAN_MODEL", "zzz")
     with pytest.raises(ConfigError):
@@ -164,8 +169,10 @@ def test_bad_top_k_is_config_error_500(client, mock_llm, monkeypatch):
 
 def test_pick_model_argument_beats_env(tmp_path, monkeypatch):
     path = tmp_path / "models.yaml"
-    path.write_text("models:\n  - {id: a, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2}}\n"
-                    "  - {id: b, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2}}\n")
+    path.write_text("models:\n  - {id: a, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2},\n"
+                    "    limits: {requests_per_minute: 30, tokens_per_minute: 8000}}\n"
+                    "  - {id: b, api: openai, base_url: http://x, model: m, price_per_million_tokens: {input: 1, output: 2},\n"
+                    "    limits: {requests_per_minute: 30, tokens_per_minute: 8000}}\n")
     monkeypatch.setenv("PLAN_MODEL", "b")
     assert pick_model("a", path).id == "a"
 

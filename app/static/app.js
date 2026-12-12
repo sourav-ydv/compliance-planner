@@ -223,6 +223,11 @@ function showResult(data) {
   byId("output").hidden = false;
 }
 
+function incompleteText(data) {
+  if (!data.incomplete) return "";
+  return `Incomplete answer, some steps did not run: ${(data.incomplete_reasons || []).join("; ")}`;
+}
+
 function showStatus(text) {
   byId("status").textContent = text;
 }
@@ -253,7 +258,7 @@ async function submitPlan(event) {
   const result = await sendPlan(requestBody());
   setBusy(false);
   if (result.ok) {
-    showStatus("");
+    showStatus(incompleteText(result.data));
     showResult(result.data);
   } else {
     showStatus("");

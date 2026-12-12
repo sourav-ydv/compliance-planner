@@ -86,6 +86,7 @@ def run_load(models, catalog, resources, n=REQUESTS, window_s=60.0, ledger=None)
             "statuses": dict(Counter(status for status, _ in replies)), "errors": dict(errors),
             "request_costs": round(sum(request_cost(s, b) for s, b in replies), 6),
             "ledger": usage["budget"], "models": usage["models"], "fallbacks": fallback_count(replies),
+            "incomplete": sum(1 for status, body in replies if status == 200 and body.get("incomplete")),
             "sample_error": next((b["error"]["message"] for s, b in replies if s != 200), ""),
             "seconds": round(time.perf_counter() - started, 1)}
 
@@ -122,8 +123,8 @@ def per_window(window_s):
 
 
 def print_common(result, window_s):
-    print(f"  answered: {result['answered']} of {result['sent']}  statuses={result['statuses']} "
-          f"errors={result['errors']}  wall time {result['seconds']} s")
+    print(f"  answered: {result['answered']} of {result['sent']} (incomplete {result['incomplete']})  "
+          f"statuses={result['statuses']} errors={result['errors']}  wall time {result['seconds']} s")
     for model_id, s in result["models"].items():
         unit = per_window(window_s)
         print(f"  {model_id}: peak {s['peak_requests_per_minute']} requests/{unit} "
