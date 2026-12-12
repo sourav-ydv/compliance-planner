@@ -25,7 +25,7 @@ Answer yes if the answer states the main fact of the point, in any words. Answer
 Reply with one word: yes or no."""
 POINT_MODES = ("keyword", "judge", "either")
 CSV_FIELDS = ["id", "category", "error", "accuracy", "points_hit", "points_total", "missed_points", "failed_checks",
-              "verified", "fixed", "repaired", "rejected", "removed", "claims", "unsupported_claims",
+              "verified", "fixed", "repaired", "rejected", "removed", "moved", "claims", "unsupported_claims",
               "flagged_citations", "quality", "cost_usd", "judge_cost_usd", "latency_ms", "input_tokens", "output_tokens",
               "step_status", "error_steps"]
 ORG_ID = re.compile(r"org_[A-Za-z0-9]+")
@@ -268,7 +268,7 @@ def score_result(scenario, result, weights, judge=None, points="keyword", point_
             "accuracy": accuracy, "points_hit": len(scenario["key_points"]) - len(missed),
             "points_total": len(scenario["key_points"]), "missed_points": missed, "failed_checks": failed,
             "verified": counts["verified"], "fixed": counts["fixed"], "repaired": counts.get("repaired", 0),
-            "rejected": counts["rejected"], "removed": counts.get("removed", 0),
+            "rejected": counts["rejected"], "removed": counts.get("removed", 0), "moved": counts.get("moved", 0),
             "claims": claims, "unsupported_claims": unsupported, "flagged_citations": flagged,
             "quality": quality(accuracy, row_hallucination(counts)),
             "cost_usd": result.cost_usd, "judge_cost_usd": judges_cost(judge, point_judge) - judge_before,
@@ -370,7 +370,7 @@ def answer_record(result):
     return {"plan": result.plan, "not_allowed": result.not_allowed, "open_questions": result.open_questions,
             "citation_counts": result.citation_counts, "model_id": result.model_id, "cost_usd": result.cost_usd,
             "topics": result.topics, "queries": result.queries, "sources": result.sources, "mode": result.mode,
-            "steps": result.steps}
+            "steps": result.steps, "dropped": result.dropped}
 
 
 def run_one(scenario, models, resources, weights, pacer, today, top_k, steps, judge, points="keyword",
@@ -437,6 +437,7 @@ def summarize(rows):
             "verified": sum(r["verified"] for r in ok), "fixed": sum(r["fixed"] for r in ok),
             "repaired": sum(r.get("repaired", 0) for r in ok),
             "rejected": sum(r["rejected"] for r in ok), "removed": sum(r.get("removed", 0) for r in ok),
+            "moved": sum(r.get("moved", 0) for r in ok),
             "unsupported_claim_rate": share(sum(r["unsupported_claims"] for r in ok), sum(r["claims"] for r in ok)),
             "total_cost_usd": round(cost, 6), "cost_per_answer_usd": round(cost / len(ok), 6) if ok else 0.0,
             "judge_cost_usd": round(sum(r["judge_cost_usd"] for r in rows), 6),
@@ -501,7 +502,8 @@ def format_summary(summary, rows):
              f"accuracy={summary['accuracy']:.2f} quality={summary['quality']:.2f}",
              f"hallucination_rate={summary['hallucination_rate']:.2f} (verified={summary['verified']} "
              f"fixed={summary['fixed']} repaired={summary['repaired']} rejected={summary['rejected']})",
-             f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f} removed_by_check={summary['removed']}",
+             f"unsupported_claim_rate={summary['unsupported_claim_rate']:.2f} removed_by_check={summary['removed']} "
+             f"moved_to_open_questions={summary.get('moved', 0)}",
              f"cost_total=${summary['total_cost_usd']:.4f} cost_per_answer=${summary['cost_per_answer_usd']:.4f} "
              f"judge_cost=${summary['judge_cost_usd']:.4f}",
              f"latency_mean={summary['latency_mean_ms']}ms latency_p95={summary['latency_p95_ms']}ms"]

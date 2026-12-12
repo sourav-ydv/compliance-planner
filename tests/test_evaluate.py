@@ -286,7 +286,7 @@ def test_judge_verdict_replaces_word_overlap(mock_llm, make_cfg, resources, weig
     judge = Judge(make_cfg())
     rows = run_eval([scenario(key_points=[{"point": "p", "keywords": ["static ip"]}])], make_cfg(), resources,
                     today="2026-12-08", judge=judge)
-    assert rows[0]["unsupported_claims"] == 2 and rows[0]["judge_cost_usd"] > 0
+    assert rows[0]["unsupported_claims"] == 1 and rows[0]["moved"] == 1 and rows[0]["judge_cost_usd"] > 0
     assert judge.cfg.limits.max_output_tokens == 512
 
 
