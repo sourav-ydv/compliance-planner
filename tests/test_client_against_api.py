@@ -78,4 +78,5 @@ def test_client_reads_per_step_usage_from_real_api(make_cfg, mock_llm, resources
     result = call(create_app(make_cfg(), resources), SCENARIO)
     assert [(m.step, m.status) for m in result.usage.models] == [("analyse", "ok"), ("draft 1", "ok"), ("check", "ok")]
     assert result.usage.cost_usd == pytest.approx(sum(m.cost_usd for m in result.usage.models), abs=1e-5)
-    assert result.citation_counts.removed == 1 and result.not_allowed[0].unsupported is True
+    assert result.citation_counts.removed == 1 and result.not_allowed == []
+    assert result.open_questions[-1].question.startswith("Give a static IP")

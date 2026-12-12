@@ -1,7 +1,7 @@
 import pytest
 
 from app.evaluate import row_hallucination
-from app.pipeline import SYSTEM_PROMPT, Resources, run_plan
+from app.pipeline import SYSTEM_PROMPT, UNCITED_NOTE, Resources, run_plan
 from app.verify import check_quote
 from tests.plan_replies import DOC_03, GOOD_NOT_ALLOWED, SCENARIO, STATIC_IP_QUOTE, citation, reply_with
 
@@ -30,7 +30,7 @@ def test_changed_word_is_repaired_to_document_text(mock_llm, make_cfg, resources
 def test_negated_quote_stays_rejected(mock_llm, make_cfg, resources):
     result = plan_for(mock_llm, make_cfg, resources, [citation(DOC_03, 2, NEGATED)])
     assert result.citation_counts["rejected"] == 1
-    assert result.plan[0]["unsupported"] is True
+    assert result.plan == [] and result.open_questions[-1]["why_unclear"] == UNCITED_NOTE
 
 
 def test_page_given_as_text_is_read_as_number(mock_llm, make_cfg, resources):
@@ -39,9 +39,10 @@ def test_page_given_as_text_is_read_as_number(mock_llm, make_cfg, resources):
     assert result.plan[0]["citations"][0]["page"] == 2
 
 
-def test_missing_page_with_real_quote_is_repaired(mock_llm, make_cfg, resources):
+def test_missing_page_with_real_quote_is_fixed_from_the_excerpts(mock_llm, make_cfg, resources):
     result = plan_for(mock_llm, make_cfg, resources, [{"document": DOC_03, "quote": STATIC_IP_QUOTE}])
-    assert result.citation_counts["repaired"] == 1
+    assert result.citation_counts["fixed"] == 1
+    assert result.plan[0]["citations"][0]["page"] == 2
 
 
 def test_same_quote_twice_is_kept_once(mock_llm, make_cfg, resources):
@@ -66,5 +67,6 @@ def test_old_counts_without_repaired_still_work():
 
 
 def test_draft_prompt_asks_for_quote_from_one_excerpt():
-    assert "header of the" in SYSTEM_PROMPT and "one excerpt" in SYSTEM_PROMPT
+    assert '"Excerpt 3"' in SYSTEM_PROMPT and "one excerpt" in SYSTEM_PROMPT
+    assert '{"excerpt": 1, "quote": ""}' in SYSTEM_PROMPT
     assert 'no "..."' in SYSTEM_PROMPT

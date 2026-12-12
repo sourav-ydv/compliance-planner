@@ -26,13 +26,15 @@ MAX_TOPIC_QUERIES = 2
 MAX_QUERIES = 12
 MAX_TEXT = 200
 MODES = ("single", "topics")
+UNCITED_NOTE = "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
 
 ANALYSE_PROMPT = """You prepare the research for a question about algorithmic trading rules in India (SEBI and NSE circulars).
 You get today's date, an outline of the documents that can be searched and a scenario. The outline gives each document's
 id, date, title, status and its main topics in its own words.
 List the obligation areas a compliant answer to this scenario must cover, up to 6 topics, most important first.
-Think of who must register or be empanelled, what each actor must set up, what is not allowed, limits, deadlines,
-undertakings and penalties, but only where the scenario needs them.
+Think of who must register or be empanelled, what each actor must set up, who is responsible or liable, what is not
+allowed and its compliant alternative, limits, deadlines, charges, client terms, undertakings and penalties, but only
+where the scenario needs them.
 For each topic write 1 or 2 search queries. Query rules:
 - Build each query from the scenario's own actors and facts, such as the client, broker, algo provider, research
   analyst, API key or orders per second, and from the outline's wording.
@@ -65,14 +67,14 @@ and keep the items of the same actor next to each other.
 Put what the scenario wants but the documents forbid in not_allowed, with the nearest compliant alternative.
 If the excerpts do not settle a point, put it in open_questions instead of guessing.
 If you are given topics to cover, cover each one in plan, not_allowed or open_questions.
-Every item in plan and not_allowed needs citations. Take the document name and page number from the header of the
-excerpt the quote comes from. Copy the quote character for character from that one excerpt: 6 to 25 words of one
+Every item in plan and not_allowed needs citations. Each excerpt starts with its number, such as "Excerpt 3". For
+each citation give that number and copy the quote character for character from that one excerpt: 6 to 25 words of one
 sentence, no "...", no joined sentences, no changed or corrected words. Never write a quote you cannot see in the
 excerpts.
 Keep each step and each why to one short sentence so that every item fits.
 Reply with one JSON object and nothing else, in this shape:
-{"plan": [{"step": "", "why": "", "citations": [{"document": "", "page": 1, "quote": ""}]}],
- "not_allowed": [{"what": "", "alternative": "", "citations": [{"document": "", "page": 1, "quote": ""}]}],
+{"plan": [{"step": "", "why": "", "citations": [{"excerpt": 1, "quote": ""}]}],
+ "not_allowed": [{"what": "", "alternative": "", "citations": [{"excerpt": 1, "quote": ""}]}],
  "open_questions": [{"question": "", "why_unclear": ""}]}
 This is an engineering exercise, not legal advice."""
 
@@ -115,6 +117,7 @@ class PlanResult:
     queries: list = field(default_factory=list)
     sources: list = field(default_factory=list)
     mode: str = "single"
+    dropped: list = field(default_factory=list)
 
 
 class Chain:
@@ -244,9 +247,11 @@ def pick_steps(steps=None):
     return tuple(s for s in STEP_NAMES if s in chosen)
 
 
-def describe_hit(hit, files):
+def describe_hit(hit, files, number=None):
     status = hit.status.upper().replace("_", " ")
     line = f"[{files[hit.doc_id]} | page {hit.page} | status: {status}"
+    if number:
+        line = f"Excerpt {number} {line}"
     if hit.changed_by:
         line += " | changed by: " + ", ".join(files[d] for d in hit.changed_by)
     if hit.note:
@@ -254,9 +259,12 @@ def describe_hit(hit, files):
     return line + "]\n" + hit.text
 
 
+def numbered_excerpts(hits, files):
+    return "\n\n".join(describe_hit(h, files, n) for n, h in enumerate(hits, 1))
+
+
 def build_prompt(scenario, hits, files, today, topics=()):
-    excerpts = "\n\n".join(describe_hit(h, files) for h in hits)
-    prompt = f"Today's date: {today}\n\nExcerpts:\n\n{excerpts}\n\nScenario:\n{scenario}\n\n"
+    prompt = f"Today's date: {today}\n\nExcerpts:\n\n{numbered_excerpts(hits, files)}\n\nScenario:\n{scenario}\n\n"
     if topics:
         prompt += "Topics to cover:\n" + "\n".join(f"- {t}" for t in topics) + "\n\n"
     return prompt + "Return the JSON object now."
@@ -342,6 +350,28 @@ def as_page(value):
     return None
 
 
+def exact_in_hits(corpus, files, quote, hits, doc_id=None):
+    pages = dict.fromkeys((h.doc_id, h.page) for h in sorted(hits, key=lambda h: h.doc_id != doc_id))
+    for doc_id, page in pages:
+        if check_quote(corpus, files[doc_id], page, quote).ok:
+            return {"document": files[doc_id], "page": page, "quote": quote}
+    return None
+
+
+def reject_reason(corpus, citation):
+    page = as_page(citation.get("page"))
+    if not isinstance(citation.get("quote", ""), str):
+        return "quote_not_text"
+    if page is None:
+        return "no_page"
+    return check_quote(corpus, citation.get("document", ""), page, citation.get("quote", "")).status
+
+
+def dropped_entry(claim, citation, status):
+    return {"claim": claim[:200], "document": str(citation.get("document", ""))[:120], "page": citation.get("page"),
+            "quote": str(citation.get("quote", ""))[:400], "status": status}
+
+
 def checked_citation(corpus, files, citation, hits):
     page = as_page(citation.get("page"))
     quote = citation.get("quote", "")
@@ -352,6 +382,9 @@ def checked_citation(corpus, files, citation, hits):
         return "verified", {"document": files[result.doc_id], "page": result.page, "quote": quote}
     if result and result.status == "wrong_page":
         return "fixed", {"document": files[result.doc_id], "page": result.found_page, "quote": quote}
+    found = exact_in_hits(corpus, files, quote, hits, corpus.doc_id(citation.get("document", "")))
+    if found:
+        return "fixed", found
     repaired = repair_quote(quote, hits)
     if repaired:
         hit, text = repaired
@@ -360,15 +393,19 @@ def checked_citation(corpus, files, citation, hits):
     return "rejected", None
 
 
-def verify_citations(corpus, files, citations, counts, hits=()):
+def verify_citations(corpus, files, citations, counts, hits=(), dropped=None, claim=""):
     kept, seen = [], set()
+    dropped = [] if dropped is None else dropped
     if not isinstance(citations, list):
         return kept
     for c in citations:
         if not isinstance(c, dict):
             counts["rejected"] += 1
+            dropped.append(dropped_entry(claim, {"quote": str(c)}, "not_an_object"))
             continue
         status, citation = checked_citation(corpus, files, c, hits)
+        if status == "rejected":
+            dropped.append(dropped_entry(claim, c, reject_reason(corpus, c)))
         if citation:
             key = (citation["document"], citation["page"], skeleton(citation["quote"]))
             if key in seen:
@@ -379,11 +416,44 @@ def verify_citations(corpus, files, citations, counts, hits=()):
     return kept
 
 
-def verify_items(corpus, files, items, counts, hits=()):
+def verify_items(corpus, files, items, counts, hits=(), dropped=None):
     for item in items:
-        item["citations"] = verify_citations(corpus, files, item.get("citations"), counts, hits)
+        item["citations"] = verify_citations(corpus, files, item.get("citations"), counts, hits, dropped,
+                                             claim_text(item))
         item["unsupported"] = not item["citations"]
     return items
+
+
+def resolve_excerpts(items, hits, files):
+    for item in items:
+        citations = item.get("citations")
+        for c in citations if isinstance(citations, list) else []:
+            if isinstance(c, dict) and "excerpt" in c:
+                n = as_page(c.pop("excerpt"))
+                if n and 1 <= n <= len(hits):
+                    c["document"], c["page"] = files[hits[n - 1].doc_id], hits[n - 1].page
+    return items
+
+
+def resolve_lists(lists, hits, files):
+    plan, not_allowed, questions = lists
+    return resolve_excerpts(plan, hits, files), resolve_excerpts(not_allowed, hits, files), questions
+
+
+def as_question(item):
+    if "what" in item:
+        text = item.get("what", "")
+        if item.get("alternative"):
+            text += f" (alternative: {item['alternative']})"
+        return text
+    return claim_text(item)
+
+
+def move_uncited(plan, not_allowed, questions, counts):
+    moved = [i for i in plan + not_allowed if not i["citations"]]
+    counts["moved"] = len(moved)
+    questions = questions + [{"question": as_question(i).strip(), "why_unclear": UNCITED_NOTE} for i in moved]
+    return [i for i in plan if i["citations"]], [i for i in not_allowed if i["citations"]], questions
 
 
 def describe_reply(result):
@@ -432,7 +502,7 @@ def read_verdicts(text):
             if isinstance(v, dict) and isinstance(v.get("id"), str) and isinstance(v.get("supports"), bool)}
 
 
-def apply_verdicts(items, verdicts):
+def apply_verdicts(items, verdicts, dropped=None):
     removed, n = 0, 0
     for item in items:
         kept = []
@@ -440,6 +510,8 @@ def apply_verdicts(items, verdicts):
             n += 1
             if verdicts.get(f"Q{n}") is False:
                 removed += 1
+                if dropped is not None:
+                    dropped.append(dropped_entry(claim_text(item), citation, "removed_by_check"))
             else:
                 kept.append(citation)
         item["citations"] = kept
@@ -447,12 +519,12 @@ def apply_verdicts(items, verdicts):
     return removed
 
 
-def check_support(chain, items, today):
+def check_support(chain, items, today, dropped=None):
     if not any(item["citations"] for item in items):
         return 0
     try:
         result = chain.call("check", CHECK_PROMPT, build_check_prompt(items, today), CHECK_MAX_TOKENS)
-        return apply_verdicts(items, read_verdicts(result.text))
+        return apply_verdicts(items, read_verdicts(result.text), dropped)
     except (BudgetExceeded, LLMError, BadModelOutput) as e:
         chain.mark("check", "skipped", f"{type(e).__name__}: {e}")
         return 0
@@ -499,8 +571,7 @@ def draft_lists(chain, prompt):
 
 
 def build_topic_prompt(scenario, topic, others, hits, files, today):
-    excerpts = "\n\n".join(describe_hit(h, files) for h in hits)
-    prompt = (f"Today's date: {today}\n\nExcerpts:\n\n{excerpts}\n\nScenario:\n{scenario}\n\n"
+    prompt = (f"Today's date: {today}\n\nExcerpts:\n\n{numbered_excerpts(hits, files)}\n\nScenario:\n{scenario}\n\n"
               f"Cover only this topic: {topic}\n")
     if others:
         prompt += "Other topics are answered separately, so leave them out: " + "; ".join(others) + "\n"
@@ -547,7 +618,8 @@ def draft_topics(chain, scenario, topics, resources, today, k):
         others = [name for name in names if name != topic["topic"]]
         prompt = build_topic_prompt(scenario, topic["topic"], others, hits, resources.files, today)
         try:
-            drafts.append(split_lists(ask_draft(chain, prompt, f"draft {n}", TOPIC_MAX_TOKENS)))
+            drafts.append(resolve_lists(split_lists(ask_draft(chain, prompt, f"draft {n}", TOPIC_MAX_TOKENS)), hits,
+                                        resources.files))
         except BudgetExceeded as e:
             first_error = first_error or e
             skip_rest(chain, topics, n, str(e))
@@ -582,13 +654,17 @@ def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=N
         mode = "single"
         hits = resources.retriever.search_many([scenario] + flat_queries(topics), k=k)
         names = [t["topic"] for t in topics]
-        plan, not_allowed, questions = draft_lists(chain, build_prompt(scenario, hits, resources.files, today, names))
-    counts = {"verified": 0, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 0}
-    plan = verify_items(resources.corpus, resources.files, plan, counts, hits)
-    not_allowed = verify_items(resources.corpus, resources.files, not_allowed, counts, hits)
+        plan, not_allowed, questions = resolve_lists(
+            draft_lists(chain, build_prompt(scenario, hits, resources.files, today, names)), hits, resources.files)
+    counts = {"verified": 0, "fixed": 0, "repaired": 0, "rejected": 0, "removed": 0, "moved": 0}
+    dropped = []
+    plan = verify_items(resources.corpus, resources.files, plan, counts, hits, dropped)
+    not_allowed = verify_items(resources.corpus, resources.files, not_allowed, counts, hits, dropped)
     if "check" in steps:
-        counts["removed"] = check_support(chain, plan + not_allowed, today)
+        counts["removed"] = check_support(chain, plan + not_allowed, today, dropped)
+    plan, not_allowed, questions = move_uncited(plan, not_allowed, questions, counts)
     return PlanResult(plan, not_allowed, questions, sum(s["input_tokens"] for s in chain.steps),
                       sum(s["output_tokens"] for s in chain.steps), chain.spent(),
                       int((time.perf_counter() - started) * 1000), models["draft"].id, counts, chain.steps,
-                      [t["topic"] for t in topics], flat_queries(topics), [f"{h.doc_id}:{h.page}" for h in hits], mode)
+                      [t["topic"] for t in topics], flat_queries(topics), [f"{h.doc_id}:{h.page}" for h in hits], mode,
+                      dropped)
