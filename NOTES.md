@@ -42,7 +42,7 @@ Done:
 - `scripts/retrieval_recall.py` and `app/recall.py` measure, without any model, whether the pages a key point needs reach the prompt (`eval/point_pages.json` maps each key point to its pages).
 - Chunks are cut from the OCR-repaired text, 800 characters with 150 overlap (2146 chunks). Several searches are merged by taking turns between queries. Prompt has 12 excerpts, analyse may write up to 8 queries, `AS_OF_DATE` sets the date in prompts.
 - Draft prompt asks for one rule per plan item, grouped by who must act, exact numbers, and which document won a conflict. Saved answers keep the analyse queries and the pages sent to the model.
-- Analyse step gets a document outline (`data/outline.json` plus the registry, about 690 tokens, every phrase checked against its document by a test) and returns up to 6 topics with 1 or 2 queries each. Analyse runs on gpt-oss-120b in the example config.
+- Analyse step gets a document outline (`data/outline.json` plus the registry, about 736 tokens after the 12 Dec additions, under the 750 limit in the test, every phrase checked against its document by a test) and returns up to 6 topics with 1 or 2 queries each. Analyse runs on gpt-oss-120b in the example config.
 - `PLAN_MODE=topics` (or `--mode topics`): one search and one small draft call per topic, results merged, repeated items dropped. A budget cap mid-way skips the remaining topics and returns what was drafted. `single` was the default until 10 Dec, now `topics` is.
 - Eval runner retries connection errors, timeouts, 429 and 5xx (3 attempts). Scoring unchanged.
 - `retrieval_recall.py --queries FILE --mode single|topics` measures recall for hand-written query sets.
@@ -68,7 +68,15 @@ Done:
 - Doc handling: doc 16 is `uncertain` in `data/registry.json` (retrieval factor 0.6, "status: UNCERTAIN" plus a note in every excerpt header). Docs 13 and 14 carry a registry `note` about old-text footnotes. The draft prompt has three new rules: cite UNCERTAIN documents only with "status uncertain" and use open_questions when they are the only source; never cite a footnote with the old text of a rule; apply each rule only to the actor it names, with the hosting rule and its tech-savvy exception spelled out. `tests/test_doc_handling.py` (13 tests). Not yet checked on Groq.
 - Optional `limits.output_tokens_per_minute` per model. The config loader lowers `max_output_tokens` to it, and the API limiter and eval pacer both reserve the requested output tokens in the 60-second window. Example config: Qwen has 1,000 per minute and `max_output_tokens: 900`. `tests/test_output_limit.py` (13 tests). Not yet checked against real Groq.
 - Submitted to Nxtwave on 11 Dec 2026 (repo link and `docs/writeup.pdf`). Fixes pushed before the final deadline go to the same repo.
-- 771 tests pass. A full run takes about 10 minutes on my laptop.
+- `scripts/diagnose.py` (logic in `app/diagnose.py`): reads a saved answers file and lists every dropped quote with its reason, every kept claim with a weak backing (superseded or uncertain document, page not sent, few shared words) and every missed key point as retrieval miss, partly retrieved or draft miss. No model.
+- Answers files keep the dropped quotes (`dropped`: claim, document, page, quote, status).
+- Draft cites by excerpt number; code fills in document and page. An exact quote on another sent page counts as fixed.
+- Quote repair refuses changed negation, modal and scope words and un-/non- prefix flips.
+- Items with no valid quote move to open_questions ("Not confirmed"), counted as `moved`.
+- Outline: added principal, subscription charges, fully responsible and liable, Annexure 9, terms and conditions, shall not be liable.
+- README has a short section on the citation rules and the diagnose script.
+- All of the above pushed on 12 Dec (head 93c3a4a). Not yet run on Groq.
+- 799 tests pass. A full run takes about 8 minutes on my laptop (462 s on 12 Dec).
 
 
 ## Document findings
@@ -135,6 +143,9 @@ Verified by reading: docs 01, 02, 03, 04, 06, 07, 08, 09, 12. Docs 05 skimmed. D
 - A document that is neither clearly in force nor clearly replaced gets status `uncertain` (factor 0.6) instead of being dropped, so it can still be found but the prompt marks it and pushes single-source points to open questions.
 - `output_tokens_per_minute` is optional. When it is set, `max_output_tokens` is clamped to it, because one call can never ask for more than the whole minute allows.
 - `run_eval.py` already had `--scenarios`, so no code change was needed. Always pass `--out` for held-out runs, because the default report name does not include the scenario file and would overwrite the dev report.
+- Citations use excerpt numbers, because one cause of rejected quotes on 10 Dec was a right sentence cited to the wrong document or page. Copying a number is easier for the model than copying a file name and page.
+- An item without a valid quote is shown as an open question, not as a rule. The text stays visible, so the user is warned instead of misled.
+- Excerpts per topic stay at 5. With realistic topic queries recall was 0.50 at 5, 6, 7 and 8 excerpts; only key-point-text queries gained (0.79 to 0.86), and each extra excerpt costs about 220 tokens per topic call.
 
 
 ## Results so far
@@ -205,6 +216,15 @@ Optimize rerun with quote repair (11 Dec, 120b only, 6 scenarios): cut short by 
 
 Screen on 11 Dec (Groq free, 2 scenarios): gpt-oss-20b quality 0.33, Qwen (`qwen/qwen3.8-27b`) about 0.5. Some Qwen calls hit the output-tokens-per-minute limit, so the Qwen number is not clean. The 120b is still the only model near 0.8. The official result stays the 10 Dec run (quality 0.74, hallucination 0.08, 0.8 not reached).
 
+Citation fixes (12 Dec: excerpt numbers, stricter quote repair, uncited items moved to open questions, outline phrases), 3 scenarios, gpt-oss-120b, topics mode. Pending, fill in from the real run:
+
+| Run | Accuracy | Hallucination | Quality | Moved to open questions | Cost per answer |
+|---|---|---|---|---|---|
+| 10 Dec optimize (6 scenarios, before fixes) | 0.81 | 0.08 | 0.74 | not counted | $0.0096 |
+| 12 Dec `run_eval.py --limit 3` | ___ | ___ | ___ | ___ | ___ |
+
+Dropped-quote reasons from `diagnose.py` on the 12 Dec answers: ___ (Pending).
+
 Held-out set (10 scenarios): not run on Groq yet (pending). Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
 
 
@@ -218,8 +238,8 @@ Deadline: Sunday 13 December 2026, 6 PM (confirmed in the guidance meeting; the 
 | Wed 9 Dec | Done: rate limiter, retries, fallback, cost caps, load test, scoring check, retrieval recall tool and fixes, document outline, per-topic drafting, eval retries, first topics-mode run |
 | Thu 10 Dec | Done: `optimize` (quality 0.74), quote repair, pinned requirements, `/health`, fresh-clone check, write-up draft, optimize error handling, web page, held-out set |
 | Fri 11 Dec | Done: web page restyle, requirements-dev, optimize rerun (cut short by the daily limit), final README, NOTES and write-up, submitted to Nxtwave, doc handling (doc 16, footnotes, hosting rule), output tokens per minute limit |
-| Sat 12 Dec | Groq checks for the new prompt rules and Qwen, held-out run, optional screen recording, push fixes |
-| Sun 13 Dec | Buffer only |
+| Sat 12 Dec | Done: diagnose script, citation fixes (excerpt numbers, stricter quote repair, uncited items to open questions, dropped quotes saved), outline phrases, README citation section, 799 tests, all pushed. Still to do: Groq check of the fixes, optimize rerun if better, write-up update |
+| Sun 13 Dec | Held-out half run, recording, final push before 6 PM |
 
 ## Failure log
 
@@ -259,15 +279,23 @@ Record every wrong or invented answer here with how it was caught and what chang
 - The max cost box on the web page used `step="0.001"`, so the browser silently refused to submit 0.00001 (not a multiple of the step) and nothing happened. Caught by the headless browser test of the 402 case. Fixed with `step="any"`.
 
 - Doc 16 was marked `in_force` in the registry, so the model could cite a tracked-changes draft as a settled rule, and doc 14 footnotes with the old regulation 7 text came into the prompt with nothing to say they were old. Caught while going through the reference guide's document traps. Changed: doc 16 is `uncertain` (lower rank, caveat in every excerpt), docs 13 and 14 have a footnote note, and the prompt has rules for both. Side effect: held-out scenarios hx_pl_electronic_contract_notes and hx_na_dma_cross_trades are built almost only on doc 16 and expect firm plan / not_allowed items, so they may now score lower when the model moves points to open questions. That is the intended behaviour, not a regression.
+- Quote repair accepted meaning flips: "unregistered" for "registered", "all" for "only", "may" for "shall" (14 of 15 words matched, and only negation words were guarded). Caught by testing repair on a real sentence during the 12 Dec diagnosis. Fixed: modal and scope words and un-/non- prefix flips block repair.
+- Rejected quotes were never saved, so the 0.08 hallucination rate could not be explained from the answers files. Caught when writing diagnose.py. Fixed: answers keep `dropped`.
+- A claim whose only quote was rejected still appeared in the plan as a rule (marked unsupported). Caught by reading the pipeline for the diagnosis. Fixed: it moves to open_questions.
 - 11 Dec: a Groq run on Qwen (`qwen/qwen3.8-27b`) failed with 429 "Request too large ... output tokens per minute (OTPM): Limit 1000, Requested 1268" and then "Rate limit reached ... OTPM: Limit 1000, Used 667, Requested 475". Groq has a separate output-token limit for this model, and our config asked for 4,096 output tokens per call, so many topic drafts failed and one scenario errored. Caught from the error rows in the optimize/eval output. Fixed by adding `output_tokens_per_minute` to the config, clamping `max_output_tokens` to it, and making the limiter and the eval pacer wait for room in the output budget too.
 
 
 ## Next
 
-1. After the Groq daily limit resets (Sat 12 Dec morning), run 2 to 3 scenarios to check the new prompt rules: `python scripts\run_eval.py --limit 3`, plus na_vendor_offshore_servers, pl_broker_inhouse_algos and one doc 16 held-out scenario. Pending.
-2. Rerun the Qwen screen on Groq to confirm the output-token 429s are gone (slow, about one Qwen call per minute). Pending.
-3. Run the held-out set in two halves on different days (`--out`, see README). Pending.
-4. If not done yet, run `docker compose up --build` once on my machine and check `docker compose ps` says healthy.
-5. Optional: 5-minute screen recording on the Docker mock profile.
-6. Optional: a code check that rejects a doc 13 or 14 citation whose quote only appears in the footnote part of its page.
-7. Push all fixes before Sun 13 Dec, 6 PM, and fill in real numbers here when the Groq checks are done.
+1. Run `python scripts\run_eval.py --limit 3` on Groq with the citation fixes (120b, topics mode), then `python scripts\diagnose.py` on the answers file, and record accuracy, hallucination and the dropped-quote reasons in Results. Pending.
+2. If quality is better than 0.74, one 6-scenario optimize run (120b only). Only a clean run with no errors replaces the official 10 Dec result (0.74, hallucination 0.08). Pending.
+3. Run one half of the held-out set (5 scenarios, `--ids`, `--out`, see README). Pending.
+4. Update `docs/writeup.md` and rebuild the PDF: 799 tests, the citation fixes, the Qwen output-token finding, and the new numbers if a run replaced the old ones. Page 2 is full, so new text replaces old text. Pending.
+5. 5-minute screen recording on the Docker mock profile. Pending.
+6. Final push before the deadline, Sun 13 Dec 2026, 6 PM IST.
+
+Optional if time and daily tokens allow:
+- Check the 11 Dec prompt rules on na_vendor_offshore_servers, pl_broker_inhouse_algos and one doc 16 held-out scenario.
+- Rerun the Qwen screen to confirm the output-token 429s are gone (slow, about one Qwen call per minute).
+- Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy, if not done yet.
+- A code check that rejects a doc 13 or 14 citation whose quote only appears in the footnote part of its page.
