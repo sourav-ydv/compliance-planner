@@ -689,3 +689,47 @@ python scripts\rescore.py examples\answers_13dec_groq-qwen3-27b.json examples\an
 The `_b` files are reruns of scenarios that came back incomplete or with a connection error. The later file wins.
 
 Files in `examples/`: `answers_13dec_<model>.json` (full answers), `eval_13dec_<model>.csv` and `_summary.csv` (eval output), `rescore_all.csv` (all 20 on the 120b) and `rescore_qwen_20b.csv` (the other two models).
+
+## Experiment: 10 excerpts per topic (13 Dec)
+
+In topics mode each topic gets 5 excerpts. Many missed key points were on pages that never reached the prompt, so I tried more. The setting is `--topic-top-k` in `run_eval.py` and `retrieval_recall.py`, or `PLAN_TOPIC_TOP_K` for the API. The default stays 5, so nothing else changes.
+
+First without a model. `eval/queries/saved_120b_all20.json` has the topic queries from the 20 answers in the report above, so recall can be measured at any value:
+
+```powershell
+python scripts\retrieval_recall.py --mode topics --queries eval\queries\saved_120b_all20.json --topic-top-k 10
+```
+
+| Excerpts per topic | Recall (all pages found) | Key points fully found (of 105) |
+|---|---|---|
+| 5 (default) | 0.50 | 52 |
+| 8 | 0.56 | 59 |
+| 10 | 0.68 | 71 |
+
+8 gave little, 10 gave a lot, so I ran 10 on Groq on the 6 weakest scenarios (gpt-oss-120b, a fresh free account):
+
+```powershell
+python scripts\run_eval.py --model groq-gpt-oss-120b --mode topics --topic-top-k 10 --ids ex1_broker_client_python,pl_tech_savvy_onboarding,pl_broker_inhouse_algos,pl_ra_for_black_box,na_vendor_offshore_servers,na_share_algo_with_friends --out examples\eval_13dec_topk10_groq-gpt-oss-120b.csv
+python scripts\rescore.py examples\answers_13dec_topk10_groq-gpt-oss-120b.json --out examples\rescore_topk10.csv
+```
+
+| Scenario | 5 excerpts (report) | 10 excerpts |
+|---|---|---|
+| ex1_broker_client_python | 0.14 | 0.29 |
+| na_vendor_offshore_servers | 0.67 | 1.00 |
+| na_share_algo_with_friends | 0.83 | 0.83 |
+| pl_broker_inhouse_algos | 0.57 | 0.71 |
+| pl_tech_savvy_onboarding | 0.33 | 0.33 |
+| pl_ra_for_black_box | 0.60 | 0.60 |
+| Accuracy (6) | 0.52 | 0.63 |
+| Hallucination | 0.01 | 0.03 |
+| Quality | 0.52 | 0.61 |
+| Cost per answer | about $0.0075 | $0.0116 |
+
+4 went up, 2 stayed the same, none went down, and no answer was incomplete. But:
+
+- These 6 were picked because they were weak, so some of the gain can be chance. It is one run each.
+- Hallucination went up a little (6 rejected quotes and 4 unbacked claims out of 394, and the check step removed 8 quotes).
+- It costs about 50% more and is slower (mean latency 50 s instead of 21 s).
+
+So I did not mix these answers into the all-20 report. The report stays at 5 excerpts. 10 looks like the right next default, but it needs a run over all 20 to be sure.
