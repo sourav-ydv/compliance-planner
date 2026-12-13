@@ -67,6 +67,7 @@ I added the analyse step and expected accuracy to go up. On the same 3 scenarios
 | Same 9 on gpt-oss-120b | 9 | 0.63 | 0.02 | 0.62 | 0 |
 | Same 9 on qwen (3) and 20b (6) | 9 | 0.53 | 0.04 | 0.51 | 4 |
 
-On the same 9 the 120b wins and finishes every answer. Incomplete Qwen answers hit its 900-token output cap; incomplete 20b answers were not valid JSON. The failed topic is dropped and flagged, never filled in. Plan scenarios are the weakest category (about 0.52 accuracy on the 120b).
+On the same 9 the 120b wins and finishes every answer. Incomplete Qwen answers hit its 900-token output cap; incomplete 20b answers were not valid JSON. The failed topic is dropped and flagged, never filled in.
 
+- **Next step: 10 excerpts per topic** (default 5). Recall 0.50 to 0.68. On the 6 weakest scenarios (one run, fresh free account) accuracy 0.52 to 0.63, hallucination 0.01 to 0.03, cost $0.0075 to $0.0116. Weak picks can improve by chance, so the report stays at 5.
 - **0.8 is not met**, here or in the optimize run. A paid key gives the same run on one key by config only.
