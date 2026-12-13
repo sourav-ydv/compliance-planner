@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.config import ConfigError
 from app.evaluate import load_scenarios, select_scenarios
-from app.pipeline import MODES, TOPIC_TOP_K, flat_queries, pick_top_k, topic_hits
+from app.pipeline import MODES, flat_queries, pick_top_k, pick_topic_top_k, topic_hits
 from app.recall import add_miss_types, count_miss_types, load_point_pages, read_verdicts, scenario_rows, summarize
 from app.retrieve import Retriever
 
@@ -21,6 +21,7 @@ def parse_args(argv):
     ap.add_argument("--scenarios", default=str(ROOT / "eval" / "scenarios.jsonl"))
     ap.add_argument("--point-pages", default=str(ROOT / "eval" / "point_pages.json"))
     ap.add_argument("--top-k", type=int)
+    ap.add_argument("--topic-top-k", type=int)
     ap.add_argument("--ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--answers")
@@ -47,10 +48,10 @@ def query_topics(path):
     return {sid: value["topics"] for sid, value in saved.items()}
 
 
-def scenario_hits(retriever, scenario, topics, queries, mode, k):
+def scenario_hits(retriever, scenario, topics, queries, mode, k, topic_k):
     if mode == "topics" and topics:
         used = set()
-        return [h for t in topics for h in topic_hits(retriever, t, min(k, TOPIC_TOP_K), used)]
+        return [h for t in topics for h in topic_hits(retriever, t, min(k, topic_k), used)]
     return retriever.search_many([scenario] + (flat_queries(topics) or queries), k=k)
 
 
@@ -83,6 +84,7 @@ def main(argv=None, retriever=None):
     args = parse_args(argv)
     try:
         k = pick_top_k(args.top_k)
+        topic_k = pick_topic_top_k(args.topic_top_k)
         ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
         scenarios = select_scenarios(load_scenarios(args.scenarios), ids, args.limit)
         point_pages = load_point_pages(args.point_pages)
@@ -95,12 +97,13 @@ def main(argv=None, retriever=None):
     retriever = retriever or Retriever.load()
     rows = []
     for s in scenarios:
-        hits = scenario_hits(retriever, s["scenario"], topics.get(s["id"], []), queries.get(s["id"], []), args.mode, k)
+        hits = scenario_hits(retriever, s["scenario"], topics.get(s["id"], []), queries.get(s["id"], []), args.mode, k,
+                             topic_k)
         rows.extend(scenario_rows(s, point_pages[s["id"]], hits))
     add_miss_types(rows, verdicts)
     print_rows(rows)
     summary = summarize(rows)
-    print(f"top_k={k} mode={args.mode} queries={describe_queries(args)} points={summary['points']} "
+    print(f"top_k={k} topic_top_k={topic_k} mode={args.mode} queries={describe_queries(args)} points={summary['points']} "
           f"no_source={summary['no_source']}")
     print(f"recall_full={summary['recall_full']:.2f} (all pages found: {summary['full']}) "
           f"recall_some={summary['recall_some']:.2f} (at least one page: {summary['some']})")

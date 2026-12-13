@@ -568,6 +568,19 @@ def pick_top_k(top_k=None):
     return value
 
 
+def pick_topic_top_k(topic_top_k=None):
+    value = topic_top_k
+    if value is None:
+        value = os.environ.get("PLAN_TOPIC_TOP_K") or TOPIC_TOP_K
+    try:
+        value = int(value)
+    except ValueError:
+        raise ConfigError(f"PLAN_TOPIC_TOP_K must be a whole number, got {value!r}") from None
+    if value < 1:
+        raise ConfigError(f"topic_top_k must be at least 1, got {value}")
+    return value
+
+
 def pick_mode(mode=None):
     value = (mode or os.environ.get("PLAN_MODE") or "topics").strip()
     if value not in MODES:
@@ -698,18 +711,19 @@ def draft_topics(chain, scenario, topics, resources, today, k):
 
 
 def run_plan(scenario, models, resources, today=None, max_cost_usd=None, top_k=None, steps=None, pacer=None,
-             guard=None, mode=None):
+             guard=None, mode=None, topic_top_k=None):
     started = time.perf_counter()
     today = pick_today(today)
     models = models if isinstance(models, dict) else all_steps(models)
     steps = pick_steps(steps)
     k = pick_top_k(top_k)
+    topic_k = pick_topic_top_k(topic_top_k)
     mode = pick_mode(mode)
     chain = Chain(models, max_cost_usd, pacer, guard)
     topics = analyse(chain, scenario, today, resources.outline) if "analyse" in steps else []
     if mode == "topics" and topics:
         (plan, not_allowed, questions), hits = draft_topics(chain, scenario, topics, resources, today,
-                                                            min(k, TOPIC_TOP_K))
+                                                            min(k, topic_k))
     else:
         mode = "single"
         hits = resources.retriever.search_many([scenario] + flat_queries(topics), k=k)
