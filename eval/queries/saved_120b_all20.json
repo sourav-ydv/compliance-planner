@@ -1,0 +1,859 @@
+{
+ "ex1_broker_client_python": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of the broker as an algorithmic trading service provider",
+    "queries": [
+     "broker empanelment algo provider SEBI",
+     "registration of algo provider NSE criteria"
+    ]
+   },
+   {
+    "topic": "Client algorithm registration and API key issuance requirements",
+    "queries": [
+     "client algo registration unique API key static IP",
+     "retail client algorithm registration NSE"
+    ]
+   },
+   {
+    "topic": "Technical standards for API access (static IP, two‑factor authentication, order‑per‑second limits)",
+    "queries": [
+     "API access static IP two factor authentication 10 OPS NSE",
+     "threshold orders per second retail algo NSE"
+    ]
+   },
+   {
+    "topic": "Liability and responsibility of the broker as principal for client orders",
+    "queries": [
+     "broker shall be principal fully liable retail algo SEBI",
+     "broker responsibility client algo orders NSE"
+    ]
+   },
+   {
+    "topic": "Subscription charges and fee structure for retail algo services",
+    "queries": [
+     "subscription charges retail algo provider SEBI",
+     "fees for algo trading retail clients NSE"
+    ]
+   },
+   {
+    "topic": "Compliance deadlines and provisional empanelment provisions",
+    "queries": [
+     "provisional empanelment ISO certification 3 months NSE",
+     "implementation timeline retail algo circular April 2026 SEBI"
+    ]
+   }
+  ]
+ },
+ "ex2_ra_black_box_multi_broker": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of the algorithm provider (research analyst as vendor)",
+    "queries": [
+     "algo provider empanelment SEBI 2025-02-04",
+     "registration of algo product NSE 2025-07-22"
+    ]
+   },
+   {
+    "topic": "Black‑box (hidden logic) restrictions and permissible white‑box alternatives",
+    "queries": [
+     "black box algo prohibited SEBI 2025-02-04",
+     "whitebox algo allowed NSE 2025-07-22"
+    ]
+   },
+   {
+    "topic": "Broker as principal and liability for orders placed via multiple brokers",
+    "queries": [
+     "brokers shall be the principal SEBI 2025-02-04",
+     "full responsibility and liability NSE 2025-05-05"
+    ]
+   },
+   {
+    "topic": "API access standards – unique client‑specific API key, static IP and two‑factor authentication",
+    "queries": [
+     "unique vendor client specific API key SEBI 2025-02-04",
+     "static IP two factor authentication NSE 2025-07-22"
+    ]
+   },
+   {
+    "topic": "Order‑per‑second threshold for retail algo trading",
+    "queries": [
+     "Threshold Orders Per Second NSE 2025-05-05",
+     "10 OPS limit retail algo NSE 2025-07-22"
+    ]
+   },
+   {
+    "topic": "Research analyst compliance – registration, conflict‑of‑interest disclosure and client undertakings",
+    "queries": [
+     "registration of research analyst SEBI 2026-10-10",
+     "conflict of interest disclosures research analyst SEBI 2026-10-10"
+    ]
+   }
+  ]
+ },
+ "ex3_unregistered_fintech_shared_key": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of algorithmic service providers",
+    "queries": [
+     "algo provider empanelment SEBI registration",
+     "fintech app empanelment NSE algorithmic trading"
+    ]
+   },
+   {
+    "topic": "Broker as principal and client‑specific API key requirement",
+    "queries": [
+     "broker principal unique vendor client specific API key",
+     "shared API key retail algo SEBI"
+    ]
+   },
+   {
+    "topic": "Static IP and two‑factor authentication for API access",
+    "queries": [
+     "static IP requirement API access retail algo NSE",
+     "two factor authentication static IP algo trading"
+    ]
+   },
+   {
+    "topic": "Order‑per‑second limits for retail algorithmic trading",
+    "queries": [
+     "threshold orders per second retail algo 10 OPS",
+     "order rate limit retail algorithmic trading NSE"
+    ]
+   },
+   {
+    "topic": "Provisional empanelment and ISO/VAPT certification timelines",
+    "queries": [
+     "provisional empanelment ISO certification within 3 months",
+     "VAPT requirement algo provider empanelment NSE"
+    ]
+   },
+   {
+    "topic": "Allowed alternative: broker‑generated white‑box algo for tech‑savvy clients",
+    "queries": [
+     "broker generated whitebox algo retail client NSE",
+     "white box algo registration client specific API key"
+    ]
+   }
+  ]
+ },
+ "na_guaranteed_returns_ad": {
+  "topics": [
+   {
+    "topic": "Prohibited performance claims for black‑box retail algos",
+    "queries": [
+     "black box algo assured 3% monthly returns prohibited",
+     "performance guarantee retail algo SEBI advertising"
+    ]
+   },
+   {
+    "topic": "Research analyst advertising and disclosure requirements",
+    "queries": [
+     "research analyst advertising performance SEBI regulations",
+     "research analyst disclosure past performance website"
+    ]
+   },
+   {
+    "topic": "Empanelment conditions for algo providers – advertising limits",
+    "queries": [
+     "empanelled algo provider advertising restrictions SEBI",
+     "algo provider marketing black box SEBI circular"
+    ]
+   },
+   {
+    "topic": "Required disclosures and undertakings for public performance data",
+    "queries": [
+     "past performance disclosure requirements retail algo SEBI",
+     "performance data undertaking SEBI research analyst"
+    ]
+   },
+   {
+    "topic": "Liability of broker as principal for client‑facing algos",
+    "queries": [
+     "broker principal liability black box algo SEBI",
+     "broker responsibility advertised algo performance"
+    ]
+   },
+   {
+    "topic": "Penalties for false or misleading algo performance claims",
+    "queries": [
+     "penalty false performance claim retail algo SEBI",
+     "misleading advertising algo SEBI enforcement"
+    ]
+   }
+  ]
+ },
+ "na_vendor_offshore_servers": {
+  "topics": [
+   {
+    "topic": "Broker as principal and order routing responsibility",
+    "queries": [
+     "broker shall be the principal direct market access",
+     "order routing broker responsibility exchange"
+    ]
+   },
+   {
+    "topic": "Location of algo vendor servers and requirement for static IP",
+    "queries": [
+     "static IP mandatory vendor cloud servers Singapore",
+     "algo vendor server location compliance exchange"
+    ]
+   },
+   {
+    "topic": "Empanelment conditions for white‑box algo providers",
+    "queries": [
+     "whitebox empanelment ISO certification vendor",
+     "criteria empanelment white box algo provider"
+    ]
+   },
+   {
+    "topic": "Registration of algo product and API key issuance",
+    "queries": [
+     "registration of algo product unique vendor client API key",
+     "algo product registration exchange API key"
+    ]
+   },
+   {
+    "topic": "Prohibited bypass of broker systems and required broker‑hosted infrastructure",
+    "queries": [
+     "bypassing broker systems not allowed whitebox algo",
+     "broker generated algos mandatory exchange routing"
+    ]
+   },
+   {
+    "topic": "Risk management limits (orders per second) for retail client algos",
+    "queries": [
+     "threshold orders per second retail algo 10 OPS",
+     "risk management OPS limit retail algo"
+    ]
+   }
+  ]
+ },
+ "na_share_algo_with_friends": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of algo providers for retail clients",
+    "queries": [
+     "algo provider empanelment registration retail client",
+     "broker principal retail algo registration"
+    ]
+   },
+   {
+    "topic": "Static IP requirement and sharing restrictions",
+    "queries": [
+     "static IP mandatory retail algo sharing",
+     "static IP address sharing prohibition"
+    ]
+   },
+   {
+    "topic": "Order per second threshold for retail algos",
+    "queries": [
+     "retail algo 10 orders per second limit",
+     "threshold orders per second retail client"
+    ]
+   },
+   {
+    "topic": "Broker's responsibility and liability for client algos",
+    "queries": [
+     "broker fully responsible liable retail algo",
+     "broker principal liability algo execution"
+    ]
+   },
+   {
+    "topic": "Use of same algo by multiple retail users",
+    "queries": [
+     "multiple retail clients same algo registration",
+     "algo product registration per client"
+    ]
+   },
+   {
+    "topic": "Compliance with API access standards for retail clients",
+    "queries": [
+     "API access standards static IP retail client",
+     "client specific API key retail algo"
+    ]
+   }
+  ]
+ },
+ "un_vendor_platform_static_ip": {
+  "topics": [
+   {
+    "topic": "Static IP whitelisting responsibility for retail client access",
+    "queries": [
+     "static IP whitelisted broker principal",
+     "static IP requirement client white box algo"
+    ]
+   },
+   {
+    "topic": "Requirement for retail clients to have their own static IP",
+    "queries": [
+     "retail client static IP mandatory",
+     "static IP client non tech-savvy algo platform"
+    ]
+   }
+  ]
+ },
+ "un_ops_per_exchange_or_segment": {
+  "topics": [
+   {
+    "topic": "Order‑per‑second threshold for retail algos",
+    "queries": [
+     "threshold orders per second retail algo NSE",
+     "10 OPS limit unregistered algo client"
+    ]
+   },
+   {
+    "topic": "Registration requirement when threshold exceeded",
+    "queries": [
+     "algo registration when OPS exceeds limit SEBI",
+     "empanelment requirement crossed order per second"
+    ]
+   },
+   {
+    "topic": "Client obligations for tech‑savvy retail algo usage",
+    "queries": [
+     "tech savvy client static IP algo usage NSE",
+     "client undertaking unregistered algo compliance"
+    ]
+   },
+   {
+    "topic": "Broker as principal and liability for unregistered algo",
+    "queries": [
+     "broker shall be principal unregistered algo liability",
+     "broker responsibility retail algo threshold breach"
+    ]
+   },
+   {
+    "topic": "Static IP and API key requirements for retail algo",
+    "queries": [
+     "static IP unique vendor client specific API key SEBI",
+     "API access standards static IP retail algo"
+    ]
+   },
+   {
+    "topic": "Provisional empanelment and ISO/VAPT criteria",
+    "queries": [
+     "provisional empanelment ISO certification NSE",
+     "VAPT requirement empanelled algo provider"
+    ]
+   }
+  ]
+ },
+ "un_third_party_developer": {
+  "topics": [
+   {
+    "topic": "Client qualification as tech‑savvy and static IP requirement",
+    "queries": [
+     "tech savvy client static IP requirement broker principal",
+     "static IP mandatory retail client algorithmic trading eligibility"
+    ]
+   },
+   {
+    "topic": "Registration / empanelment of the freelance developer as algo provider",
+    "queries": [
+     "empanelment of algo providers freelance developer registration exchange",
+     "algo provider registration vendor client specific API key"
+    ]
+   },
+   {
+    "topic": "Broker’s role as principal and liability for client‑generated algos",
+    "queries": [
+     "broker shall be the principal liability client generated algo",
+     "broker principal responsibility retail algo trading"
+    ]
+   },
+   {
+    "topic": "White‑box vs black‑box algo classification for client‑written strategy",
+    "queries": [
+     "whitebox algo client written python strategy registration",
+     "black box algo prohibited retail client freelance developer"
+    ]
+   },
+   {
+    "topic": "API access standards and need for registration of the algo product",
+    "queries": [
+     "API access standards registration of algo product retail client",
+     "API key client specific registration algo product exchange"
+    ]
+   },
+   {
+    "topic": "Limits on order flow (e.g., 10 orders per second) for retail client algos",
+    "queries": [
+     "threshold orders per second retail algo 10 OPS",
+     "order flow limits retail client algorithmic trading"
+    ]
+   }
+  ]
+ },
+ "am_market_orders_nnf": {
+  "topics": [
+   {
+    "topic": "Registration and empanelment of client algorithms for commodity derivatives",
+    "queries": [
+     "client algo registration exchange commodity derivatives",
+     "empanelment of algo providers retail commodity market orders"
+    ]
+   },
+   {
+    "topic": "Permitted order types (market, IOC) for retail algo trading",
+    "queries": [
+     "market IOC orders retail algo commodity derivatives",
+     "order type allowed retail algorithmic trading NSE"
+    ]
+   },
+   {
+    "topic": "Broker's role as principal and liability for client algos",
+    "queries": [
+     "broker shall be the principal liability retail algo",
+     "broker responsibility client algo execution"
+    ]
+   },
+   {
+    "topic": "Technical requirements: static IP, API key, OPS limits",
+    "queries": [
+     "static IP client algo 10 OPS limit",
+     "unique vendor client specific API key retail algo"
+    ]
+   },
+   {
+    "topic": "Prohibited unregistered or black‑box algos and compliant alternatives",
+    "queries": [
+     "black box algo not allowed retail commodity",
+     "whitebox registration alternative unregistered algo"
+    ]
+   },
+   {
+    "topic": "Applicable circular governing retail algo in commodity derivatives",
+    "queries": [
+     "SEBI Safer participation retail algo circular commodity derivatives",
+     "NSE Implementation standards retail algo commodity"
+    ]
+   }
+  ]
+ },
+ "am_algo_in_broker_app": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of retail algo products for broker‑hosted front‑ends",
+    "queries": [
+     "IBT STWT front end algo registration broker principal",
+     "retail algo empanelment broker hosted web app"
+    ]
+   },
+   {
+    "topic": "Order tagging and identification requirements for retail algos executed via broker’s IBT/STWT",
+    "queries": [
+     "order tagging retail algo IBT STWT exchange",
+     "algo order identification broker front end"
+    ]
+   },
+   {
+    "topic": "Broker’s liability and principal responsibility for client‑initiated algo orders",
+    "queries": [
+     "broker principal liability retail algo orders",
+     "broker responsible client algo execution"
+    ]
+   },
+   {
+    "topic": "Static IP and API key requirements for non‑API (front‑end) algo execution",
+    "queries": [
+     "static IP requirement retail algo front end",
+     "unique vendor client specific API key IBT STWT"
+    ]
+   },
+   {
+    "topic": "Limits on orders per second for retail algos on broker‑hosted platforms",
+    "queries": [
+     "retail algo orders per second limit IBT",
+     "threshold OPS broker front end"
+    ]
+   },
+   {
+    "topic": "Compliance with NSE operational modalities for broker‑generated algos",
+    "queries": [
+     "broker generated algos NSE operational modalities",
+     "whitebox blackbox broker front end compliance"
+    ]
+   }
+  ]
+ },
+ "am_ra_call_recordings": {
+  "topics": [
+   {
+    "topic": "Record keeping and retention requirements for research analysts",
+    "queries": [
+     "research analyst call recordings retention period",
+     "research analyst record keeping duration"
+    ]
+   }
+  ]
+ },
+ "am_empanelment_iso": {
+  "topics": [
+   {
+    "topic": "Empanelment criteria and provisional certification",
+    "queries": [
+     "empanelment algo provider ISO certification provisional empanelment NSE",
+     "criteria empanelment algo vendor ISO 27001 CMM SOC NSE"
+    ]
+   },
+   {
+    "topic": "Required security documentation",
+    "queries": [
+     "security audit VAPT ISO certification NSE algo provider",
+     "mandatory security documents static IP cyber security NSE"
+    ]
+   },
+   {
+    "topic": "Financial documentation and charges",
+    "queries": [
+     "financial statements subscription charges empanelment NSE algo vendor",
+     "financial guarantee audit trail fees NSE algo provider"
+    ]
+   },
+   {
+    "topic": "Timeline and grace period for certification",
+    "queries": [
+     "ISO certification within 3 months provisional empanelment NSE",
+     "deadline security certifications empanelment NSE algo vendor"
+    ]
+   },
+   {
+    "topic": "Liability and principal responsibility of broker",
+    "queries": [
+     "broker shall be principal liability algo provider NSE",
+     "responsibility broker empanelled vendor NSE"
+    ]
+   },
+   {
+    "topic": "Alternative compliance if certifications missing",
+    "queries": [
+     "whitebox alternative to ISO certification NSE algo empanelment",
+     "temporary security measures provisional empanelment NSE"
+    ]
+   }
+  ]
+ },
+ "am_glide_path_dates": {
+  "topics": [
+   {
+    "topic": "Effective date and applicability of retail algo framework for late‑registered broker",
+    "queries": [
+     "retail algo framework apply broker October 2025 deadline",
+     "implementation timeline missed milestones broker registration December 2025"
+    ]
+   },
+   {
+    "topic": "Consequences of missing go‑live and milestone deadlines",
+    "queries": [
+     "barred from onboarding new retail clients missed milestone April 01 2026",
+     "penalty for late registration retail algo circular implementation timeline"
+    ]
+   },
+   {
+    "topic": "Empanelment and registration requirements for broker’s first retail algo",
+    "queries": [
+     "empanelment registration of algo provider broker principal registration December 2025",
+     "algorithm registration broker required steps SEBI retail algo circular"
+    ]
+   },
+   {
+    "topic": "Liability and responsibility of broker as principal for retail algo execution",
+    "queries": [
+     "broker shall be principal fully responsible liable retail algo execution",
+     "broker liability retail algo compliance SEBI 2025 circular"
+    ]
+   },
+   {
+    "topic": "Allowed interim arrangements or provisional empanelment after missed deadline",
+    "queries": [
+     "provisional empanelment ISO certification within 3 months missed deadline",
+     "temporary registration retail algo broker after extension timeline"
+    ]
+   },
+   {
+    "topic": "Charges or subscription fees applicable to late‑registered retail algo",
+    "queries": [
+     "subscription charges retail algo broker registration December 2025",
+     "fees for empanelled algo provider late registration SEBI"
+    ]
+   }
+  ]
+ },
+ "pl_broker_inhouse_algos": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of the broker as an algo provider",
+    "queries": [
+     "broker empanelment algo provider SEBI",
+     "registration of algo product broker NSE"
+    ]
+   },
+   {
+    "topic": "Compliance with white‑box execution algo standards (TWAP/VWAP)",
+    "queries": [
+     "whitebox execution algo standards NSE",
+     "TWAP VWAP algo registration exchange"
+    ]
+   },
+   {
+    "topic": "Technical requirements – static IP, API access and two‑factor authentication",
+    "queries": [
+     "static IP requirement broker servers NSE",
+     "two factor authentication API access client"
+    ]
+   },
+   {
+    "topic": "Risk management and liability for broker‑generated algos",
+    "queries": [
+     "risk management broker generated algos fully liable",
+     "broker principal liability algo execution NSE"
+    ]
+   },
+   {
+    "topic": "ISO certification and security audits for the algo platform",
+    "queries": [
+     "ISO certification algo provider empanelment NSE",
+     "VAPT security audit broker algo platform"
+    ]
+   },
+   {
+    "topic": "Client terms, subscription charges and undertaking for retail clients",
+    "queries": [
+     "client terms subscription charges algo provider SEBI",
+     "client undertaking static IP retail algo NSE"
+    ]
+   }
+  ]
+ },
+ "pl_onboard_algo_vendor": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of white‑box algo vendor",
+    "queries": [
+     "white box algo vendor empanelment exchange registration",
+     "empanelment criteria ISO certification VAPT vendor"
+    ]
+   },
+   {
+    "topic": "Broker as principal and liability for client orders",
+    "queries": [
+     "broker shall be the principal liability white box algo",
+     "broker principal responsibility client orders algo"
+    ]
+   },
+   {
+    "topic": "Prohibition on fee sharing and permissible subscription charge structure",
+    "queries": [
+     "subscription charges sharing fee vendor broker prohibited",
+     "allowed fee structure subscription charges algo provider"
+    ]
+   },
+   {
+    "topic": "Static IP and API key requirements for vendor connectivity",
+    "queries": [
+     "static IP mandatory vendor API key client specific",
+     "unique vendor client specific API key static IP"
+    ]
+   },
+   {
+    "topic": "Post‑onboarding audit trail and compliance monitoring",
+    "queries": [
+     "audit trail post onboarding white box algo vendor",
+     "compliance monitoring broker vendor algorithmic trading"
+    ]
+   },
+   {
+    "topic": "Risk management and order‑per‑second limits for white‑box algo",
+    "queries": [
+     "risk management threshold orders per second white box",
+     "order per second limit white box algo broker"
+    ]
+   }
+  ]
+ },
+ "pl_api_security_controls": {
+  "topics": [
+   {
+    "topic": "Authentication and two‑factor requirements",
+    "queries": [
+     "two factor authentication broker",
+     "API Access Standards two factor authentication"
+    ]
+   },
+   {
+    "topic": "Static IP and client‑specific API key controls",
+    "queries": [
+     "static IP API gateway",
+     "unique vendor client specific API key static IP"
+    ]
+   },
+   {
+    "topic": "Session management and connection limits",
+    "queries": [
+     "session management threshold orders per second",
+     "API Access Standards session timeout"
+    ]
+   },
+   {
+    "topic": "Logging, audit trail and record‑keeping",
+    "queries": [
+     "audit trail broker servers logging",
+     "logging requirements API gateway"
+    ]
+   },
+   {
+    "topic": "Broker as principal and empanelment obligations",
+    "queries": [
+     "broker shall be the principal empanelment",
+     "registration of algo product broker principal"
+    ]
+   },
+   {
+    "topic": "Operational limits for retail algo (OPS caps)",
+    "queries": [
+     "threshold orders per second retail algo",
+     "10 OPS static IP broker"
+    ]
+   }
+  ]
+ },
+ "pl_tech_savvy_onboarding": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of algorithm provider / broker as principal",
+    "queries": [
+     "broker empanelment algo provider registration SEBI",
+     "broker principal registration algorithmic trading SEBI 2025"
+    ]
+   },
+   {
+    "topic": "Client registration of own algorithm and API access requirements",
+    "queries": [
+     "client algo registration API access static IP NSE 2025",
+     "retail client direct API algo registration broker"
+    ]
+   },
+   {
+    "topic": "Technical security requirements – static IP and two‑factor authentication",
+    "queries": [
+     "static IP two factor authentication retail algo NSE 2025",
+     "static IP requirement client API access SEBI"
+    ]
+   },
+   {
+    "topic": "Order flow limits and risk‑management thresholds",
+    "queries": [
+     "order per second limit 10 OPS retail algo NSE",
+     "risk management threshold orders per second SEBI algo"
+    ]
+   },
+   {
+    "topic": "Subscription charges, disclosures and client terms",
+    "queries": [
+     "subscription charges algo provider broker SEBI 2025",
+     "client terms liability algo facility NSE 2025"
+    ]
+   },
+   {
+    "topic": "Ongoing compliance duties – audit trail, reporting and undertakings",
+    "queries": [
+     "audit trail ongoing duties broker retail algo NSE",
+     "client undertaking compliance retail algorithmic trading SEBI"
+    ]
+   }
+  ]
+ },
+ "pl_ra_for_black_box": {
+  "topics": [
+   {
+    "topic": "Research analyst registration and certification",
+    "queries": [
+     "research analyst registration SEBI 2026-10-10",
+     "certification requirement research analyst SEBI 2026-10-10"
+    ]
+   },
+   {
+    "topic": "Conflict of interest disclosure for research analysts",
+    "queries": [
+     "conflict of interest disclosure SEBI 2026-10-10 research analyst",
+     "disclosure obligations research analyst SEBI 2026-10-10"
+    ]
+   },
+   {
+    "topic": "Research report compliance and approvals",
+    "queries": [
+     "research report approval SEBI 2026-10-10",
+     "research report guidelines SEBI 2026-10-10"
+    ]
+   },
+   {
+    "topic": "Empanelment and registration of algo providers",
+    "queries": [
+     "empanelment algo provider SEBI 2025-02-04",
+     "algo provider registration SEBI 2025-02-04"
+    ]
+   },
+   {
+    "topic": "Static IP and API key requirements for retail algo vendors",
+    "queries": [
+     "static IP requirement SEBI 2025-02-04 algo vendor",
+     "unique vendor client specific API key SEBI 2025-02-04"
+    ]
+   },
+   {
+    "topic": "Liability and principal responsibility of brokers",
+    "queries": [
+     "broker principal liability SEBI 2025-02-04 algo trading",
+     "broker responsibility retail algo SEBI 2025-02-04"
+    ]
+   }
+  ]
+ },
+ "pl_existing_api_broker": {
+  "topics": [
+   {
+    "topic": "Empanelment and registration of the broker as algo provider with the exchange",
+    "queries": [
+     "broker empanelment algo provider registration exchange",
+     "SEBI Safer participation retail algo empanelment broker"
+    ]
+   },
+   {
+    "topic": "API access standards for retail clients including static IP and API key requirements",
+    "queries": [
+     "API Access Standards static IP unique vendor client specific API key",
+     "NSE API Access Standards retail clients static IP"
+    ]
+   },
+   {
+    "topic": "Obligations for market data dissemination through the API",
+    "queries": [
+     "market data API transmission rules exchange retail algo",
+     "NSE market data API compliance retail algorithmic trading"
+    ]
+   },
+   {
+    "topic": "Liability and responsibility of the broker for client orders executed via API",
+    "queries": [
+     "broker fully responsible liable retail algo orders API",
+     "SEBI broker principal liability algorithmic trading"
+    ]
+   },
+   {
+    "topic": "Compliance deadlines and provisional empanelment provisions",
+    "queries": [
+     "implementation timeline retail algo circular go live milestones",
+     "provisional empanelment ISO certification within 3 months"
+    ]
+   },
+   {
+    "topic": "Charges and subscription fees for API/Algo services to retail clients",
+    "queries": [
+     "subscription charges retail algo API broker",
+     "SEBI retail algo subscription fees"
+    ]
+   }
+  ]
+ }
+}
