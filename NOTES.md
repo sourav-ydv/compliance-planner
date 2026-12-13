@@ -80,7 +80,8 @@ Done:
 - 12 Dec, Nxtwave review fixes (items 2, 4, 5): every model needs both `requests_per_minute` and `tokens_per_minute` in `limits` or the config does not load; plan replies carry `incomplete` and `incomplete_reasons` (API, client, eval, load test, web page; draft impossible is still 402); hallucination rate counts unbacked claims, the old number is kept as `quote_rejection_rate`; `scripts/rescore.py` rescores saved answers offline over several files. Pushed (head d19dc44).
 - 12 Dec, review item 1: real answers, rescore and diagnose output for ex1 to ex3 committed in `examples/` (head 65ab530). All 90 citations shown in the answers pass `check_quote`.
 - 13 Dec, report over all 20 scenarios on gpt-oss-120b, using two free Groq accounts because of the daily token limit. The same 9 scenarios were also run on qwen3.8-27b (3) and gpt-oss-20b (6) and are kept for comparison. Answers, eval CSVs, `examples/rescore_all.csv` and `examples/rescore_qwen_20b.csv` committed. No code change.
-- 842 tests pass. A full run takes about 8 minutes on my laptop.
+- 13 Dec, experiment: `--topic-top-k` / `PLAN_TOPIC_TOP_K` sets excerpts per topic (default 5, unchanged). `eval/queries/saved_120b_all20.json` keeps the topic queries of the 20 report answers. `tests/test_topic_top_k.py` (13 tests). Real run of 10 on 6 weak scenarios in `examples/` (see Results).
+- 855 tests pass. A full run takes about 8 minutes on my laptop.
 
 
 ## Document findings
@@ -265,6 +266,20 @@ Same ids on qwen: 0.80, 0.71 (incomplete), 1.00 (incomplete). On the 20b: 0.57, 
 
 How to read it: the first line is one model on all 20, the two accounts only split the daily token limit. On the same 9 scenarios the 120b beats the qwen and 20b mix (quality 0.62 against 0.51) and finished every answer, while 4 of 9 qwen and 20b answers were incomplete. Qwen's 0.84 is only 3 scenarios. The plan scenarios are the weakest category on the 120b too (mean accuracy about 0.52). 0.8 is not reached.
 
+Experiment, 10 excerpts per topic (13 Dec). Offline recall with the saved topic queries of the 20 report answers (`eval/queries/saved_120b_all20.json`, 105 key points):
+
+| Excerpts per topic | recall_full | Points fully found | recall_some |
+|---|---|---|---|
+| 5 (default) | 0.50 | 52 | 0.55 |
+| 6 | 0.53 | 56 | 0.60 |
+| 8 | 0.56 | 59 | 0.65 |
+| 10 | 0.68 | 71 | 0.74 |
+| 12 (top_k cap) | 0.71 | 75 | 0.78 |
+
+At 5 the retriever gives exactly the saved sources for all 20 answers, so the table matches what the pipeline sent. Of the 41 points the report missed, 11 get their pages at 10 (5 at 8). ex2, pl_existing_api_broker, pl_onboard_algo_vendor and un_vendor_platform_static_ip do not improve at any value: those are query gaps.
+
+Groq run at 10 (120b, 6 weakest scenarios, fresh free account, one run): ex1 0.14 to 0.29, na_vendor_offshore_servers 0.67 to 1.00, na_share_algo_with_friends 0.83 to 0.83, pl_broker_inhouse_algos 0.57 to 0.71, pl_tech_savvy_onboarding 0.33 to 0.33, pl_ra_for_black_box 0.60 to 0.60. Accuracy 0.52 to 0.63, hallucination 0.01 to 0.03 (rejected 6, unbacked 4, removed by check 8), quality 0.52 to 0.61, 0 incomplete, $0.0116 per answer (about $0.0075 at 5), latency 50 s mean (21 s at 5). Picked because they were weak, so part of the gain may be chance. Not mixed into `rescore_all.csv`; the headline stays 0.66 / 0.02 / 0.65 at 5.
+
 Optimize 0.8 on the full set: not met. The official result is 0.74 on 6 of 20 scenarios with the old rate (10 Dec). A full 20-scenario run needs about 400,000 tokens on the 120b, about two days of the free key. The service picks models by config only, so a paid key could run it in one go.
 
 Held-out set (10 scenarios): not run on Groq yet (pending). Scenario-only retrieval recall (no model, top_k 12): held-out 0.58, dev 0.50.
@@ -352,6 +367,7 @@ Record every wrong or invented answer here with how it was caught and what chang
 3. Optional, if time is left: 5-minute screen recording on the Docker mock profile.
 
 Later, with a paid key or more days:
+- Run 10 excerpts per topic on all 20 scenarios; if it holds up, make 10 the default (the 6-scenario run went 0.52 to 0.63).
 - A full-set optimize run on one key (`--model` or the config only).
 - Retry a topic call once on invalid JSON (20b), and smaller topic replies for Qwen's 1,000 output tokens a minute.
 - Improve search for the 5 retrieval misses diagnose found on 12 Dec.
