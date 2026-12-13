@@ -1,0 +1,2 @@
+scenarios,errors,incomplete,accuracy,hallucination_rate,quote_rejection_rate,unbacked_claim_rate,answer_claims,unbacked_claims,quality,verified,fixed,repaired,rejected,removed,moved,unsupported_claim_rate,total_cost_usd,cost_per_answer_usd,judge_cost_usd,latency_mean_ms,latency_p95_ms
+9,0,0,0.627,0.0165,0.0149,0.0185,162,3,0.6167,191,2,5,3,0,3,0.3774,0.067302,0.007478,0,21120,28709
