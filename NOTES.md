@@ -79,6 +79,7 @@ Done:
 - All of the above pushed on 12 Dec (head 56e4520) and checked on Groq on 3 dev scenarios (see Results).
 - 12 Dec, Nxtwave review fixes (items 2, 4, 5): every model needs both `requests_per_minute` and `tokens_per_minute` in `limits` or the config does not load; plan replies carry `incomplete` and `incomplete_reasons` (API, client, eval, load test, web page; draft impossible is still 402); hallucination rate counts unbacked claims, the old number is kept as `quote_rejection_rate`; `scripts/rescore.py` rescores saved answers offline over several files. Pushed (head d19dc44).
 - 12 Dec, review item 1: real answers, rescore and diagnose output for ex1 to ex3 committed in `examples/` (head 65ab530). All 90 citations shown in the answers pass `check_quote`.
+- 13 Dec, report over all 20 scenarios on gpt-oss-120b, using two free Groq accounts because of the daily token limit. The same 9 scenarios were also run on qwen3.8-27b (3) and gpt-oss-20b (6) and are kept for comparison. Answers, eval CSVs, `examples/rescore_all.csv` and `examples/rescore_qwen_20b.csv` committed. No code change.
 - 842 tests pass. A full run takes about 8 minutes on my laptop.
 
 
@@ -248,13 +249,21 @@ Note: every hallucination number above this line is the old rate (rejected quote
 
 Quote rejection rate 0.02, unbacked claim rate 0.05. No answer was incomplete.
 
-Report over more scenarios (13 Dec, 120b, topics, careful check): Pending. Plan: 6 new scenarios (2 not_allowed, 2 unsettled, 2 amended) after about 2:15 PM IST, when the rolling 24-hour Groq window has room, then `rescore.py` over both answers files into `examples\rescore_all.csv`.
+Report over all 20 scenarios (13 Dec, gpt-oss-120b on every step, topics, careful check, keyword points, rescored with the new rate). The free key gives each model about 200,000 tokens a day and one answer uses about 20,000, so I used two free Groq accounts: account 1 for ex1 to ex3 (12 Dec) and the 3 not allowed, 3 unsettled and 2 amended scenarios (13 Dec), account 2 for the other 3 amended and the 6 plan scenarios. Before account 2 I had run those 9 on qwen3.8-27b (3 amended) and gpt-oss-20b (6 plan). They are kept as a model comparison on the same 9 scenarios. `_b` files are reruns, the later file wins.
 
-| Report | Scenarios | Accuracy | Hallucination (new) | Quality | Cost per answer |
-|---|---|---|---|---|---|
-| 12 Dec, ex1 to ex3 | 3 of 20 | 0.47 | 0.03 | 0.45 | $0.0088 |
-| 13 Dec, 6 new scenarios | ___ | ___ | ___ | ___ | ___ |
-| Combined | ___ of 20 | ___ | ___ | ___ | ___ |
+| Report | Scenarios | Accuracy | Hallucination (new) | Quote rejection | Unbacked | Quality | Incomplete |
+|---|---|---|---|---|---|---|---|
+| All 20 on gpt-oss-120b | 20 of 20 | 0.66 | 0.02 | 0.02 | 0.02 | 0.65 | 0 |
+| Same 9 on gpt-oss-120b (account 2) | 9 | 0.63 | 0.02 | 0.01 | 0.02 | 0.62 | 0 |
+| Same 9 on qwen (3) and 20b (6) | 9 | 0.53 | 0.04 | 0.04 | 0.05 | 0.51 | 4 |
+| qwen3.8-27b only | 3 | 0.84 | 0.00 | 0.00 | 0.00 | 0.84 | 2 |
+| gpt-oss-20b only | 6 | 0.38 | 0.05 | 0.05 | 0.06 | 0.36 | 2 |
+
+Per scenario on the 120b (account 2): am_ra_call_recordings 0.80, am_empanelment_iso 0.86, am_glide_path_dates 0.83 (failed the not_allowed_present check), pl_broker_inhouse_algos 0.57, pl_onboard_algo_vendor 0.33, pl_api_security_controls 0.71, pl_tech_savvy_onboarding 0.33, pl_ra_for_black_box 0.60, pl_existing_api_broker 0.60. $0.0075 per answer, latency about 21 s (pacing waits of 1,653 s not counted).
+
+Same ids on qwen: 0.80, 0.71 (incomplete), 1.00 (incomplete). On the 20b: 0.57, 0.00, 0.57, 0.33 (incomplete), 0.80, 0.00 (incomplete).
+
+How to read it: the first line is one model on all 20, the two accounts only split the daily token limit. On the same 9 scenarios the 120b beats the qwen and 20b mix (quality 0.62 against 0.51) and finished every answer, while 4 of 9 qwen and 20b answers were incomplete. Qwen's 0.84 is only 3 scenarios. The plan scenarios are the weakest category on the 120b too (mean accuracy about 0.52). 0.8 is not reached.
 
 Optimize 0.8 on the full set: not met. The official result is 0.74 on 6 of 20 scenarios with the old rate (10 Dec). A full 20-scenario run needs about 400,000 tokens on the 120b, about two days of the free key. The service picks models by config only, so a paid key could run it in one go.
 
@@ -272,7 +281,7 @@ Deadline: Sunday 13 December 2026, 6 PM (confirmed in the guidance meeting; the 
 | Thu 10 Dec | Done: `optimize` (quality 0.74), quote repair, pinned requirements, `/health`, fresh-clone check, write-up draft, optimize error handling, web page, held-out set |
 | Fri 11 Dec | Done: web page restyle, requirements-dev, optimize rerun (cut short by the daily limit), final README, NOTES and write-up, submitted to Nxtwave, doc handling (doc 16, footnotes, hosting rule), output tokens per minute limit |
 | Sat 12 Dec | Done: diagnose script, citation fixes (excerpt numbers, stricter quote repair, uncited items to open questions, dropped quotes saved), outline phrases, careful check step, three Groq runs on 3 scenarios, Nxtwave review fixes (both rate limits, incomplete flag, new hallucination rate, rescore.py), example answers committed, 842 tests, README, NOTES and write-up updated |
-| Sun 13 Dec | Eval on 6 new scenarios after about 2:15 PM, rescore into one report (9 of 20), recording, final push before 6 PM |
+| Sun 13 Dec | Eval on the 17 missing scenarios: qwen and 20b in the morning, then all of them on the 120b with two free accounts, rescore into one report over all 20, README, NOTES and write-up updated, final push |
 
 ## Failure log
 
@@ -323,28 +332,27 @@ Record every wrong or invented answer here with how it was caught and what chang
 - 12 Dec, Nxtwave review: three example models (ollama-llama-3b, claude-haiku, claude-sonnet) had no `tokens_per_minute`, so no token limit applied to them. Caught by the reviewer. Fixed: the field is required and a test checks every example entry.
 - 12 Dec, Nxtwave review: the README and write-up gave 0.74 as the optimize result without saying clearly that it was 6 of 20 scenarios, and no real answers were committed. Caught by the reviewer. Fixed: answers for ex1 to ex3 are in `examples/`, and the docs say 0.8 is not met and the 0.74 uses the old rate.
 
+- 13 Dec, Qwen (`qwen/qwen3.8-27b`) topic replies were cut off. Groq gives Qwen 1,000 output tokens a minute, so the config caps `max_output_tokens` at 900, and long topic drafts hit it (`finish_reason=length`). The reply was not complete JSON, so that topic failed. 2 of 3 Qwen answers were incomplete (am_empanelment_iso, am_glide_path_dates), also after a rerun. Caught by the `incomplete` flag (`topics 4-5 failed: error`) and the error note in the answers file, which names the 900 cap. Nothing invented: the topic is dropped and the answer is marked incomplete. Not fixed in code; the same 3 scenarios on the 120b (second account) finished with no incomplete answer. A fix would be fewer excerpts or fewer items per topic for this model.
+- 13 Dec, gpt-oss-20b topic replies were not valid JSON (`Expecting ',' delimiter`, with `finish_reason=stop`, so not a length cut). 2 of 6 plan answers stayed incomplete after a rerun (pl_tech_savvy_onboarding, pl_existing_api_broker). Caught by the `incomplete` flag and the `BadModelOutput` note in the answers file. Nothing invented: the topic is dropped and flagged. Not fixed in code; the same 6 scenarios on the 120b (second account) finished with no incomplete answer. A fix would be one retry of that topic call on invalid JSON, or JSON mode where the provider has it.
+
 ## Review feedback (Nxtwave, 12 Dec)
 
 | Item | Status |
 |---|---|
 | 1. Real answers for the 3 example scenarios, with citations | Done: `examples/` (answers, rescore, diagnose) |
 | 2. Both rate limits in every model config entry | Done |
-| 3. Optimize reaching 0.8 on the full 20-scenario set | Not met. 0.74 on 6 scenarios, old rate. Free key is about 200,000 tokens a day per model, full set about 400,000 |
+| 3. Optimize reaching 0.8 on the full 20-scenario set | Not met. 0.74 on 6 scenarios, old rate. The all-20 report on the 120b is quality 0.65. Free key is about 200,000 tokens a day per model, full set about 400,000 |
 | 4. No silent partial plan on a cost cap | Done: `incomplete` + `incomplete_reasons`, 402 when the draft cannot run |
-| 5. Hallucination includes unsupported claims, report over all 20 | Rate done. Report covers 3 of 20, 9 of 20 after the 13 Dec run (pending) |
+| 5. Hallucination includes unsupported claims, report over all 20 | Rate done. Report covers 20 of 20 on gpt-oss-120b (two free accounts), see Results |
 
 ## Next
 
-1. Sun 13 Dec after about 2:15 PM IST (rolling 24-hour Groq window): eval on 6 new scenarios on the 120b with saved answers:
-   `python scripts\run_eval.py --model groq-gpt-oss-120b --ids na_guaranteed_returns_ad,na_vendor_offshore_servers,un_vendor_platform_static_ip,un_ops_per_exchange_or_segment,am_market_orders_nnf,am_algo_in_broker_app --out reports\eval_13dec_6_scenarios.csv`
-   Then `python scripts\rescore.py examples\answers_12dec_3_scenarios.json reports\answers_13dec_6_scenarios.json --out examples\rescore_all.csv`, copy the answers file into `examples/`, fill the Results table and the README. Pending.
-2. Do not claim 0.8. Only a full-set optimize run could show it.
-3. 5-minute screen recording on the Docker mock profile. Pending.
-4. Final push before the deadline, Sun 13 Dec 2026, 6 PM IST.
+1. Done 13 Dec: all-20 report on gpt-oss-120b with two free accounts (numbers in Results). Do not claim 0.8 anywhere.
+2. Final push before the deadline, Sun 13 Dec 2026, 6 PM IST (aim 3 PM).
+3. Optional, if time is left: 5-minute screen recording on the Docker mock profile.
 
-Optional if time and daily tokens allow:
+Later, with a paid key or more days:
+- A full-set optimize run on one key (`--model` or the config only).
+- Retry a topic call once on invalid JSON (20b), and smaller topic replies for Qwen's 1,000 output tokens a minute.
 - Improve search for the 5 retrieval misses diagnose found on 12 Dec.
-- One half of the held-out set (5 scenarios, `--ids`, `--out`, see README).
-- Rerun the Qwen screen to confirm the output-token 429s are gone.
-- Run `docker compose up --build` once on my machine and check `docker compose ps` says healthy, if not done yet.
-- A code check that rejects a doc 13 or 14 citation whose quote only appears in the footnote part of its page.
+- Held-out set on Groq (10 scenarios).
