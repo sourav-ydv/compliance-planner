@@ -1,0 +1,1743 @@
+[
+  {
+    "id": "pl_broker_inhouse_algos",
+    "error": "",
+    "answer": {
+      "plan": [
+        {
+          "step": "Broker: Submit registration of the white‑box algo product for retail investors",
+          "why": "Registration required for retail algo trading",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 57,
+              "quote": "12.8. Registration of Algo product for Retail Investors"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Specify that the algo is Whitebox",
+          "why": "Type must be declared",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 57,
+              "quote": "12.8.1. Type of Algo to be provided by the empanelled vendor – Whitebox or Blackbox"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide writeup on the basic Risk Management System (RMS) implemented",
+          "why": "Required document for white‑box",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 57,
+              "quote": "12.8.1.1. In case of Whitebox, following documents to be submitted by the empanelled vendor 12.8.1.1.1. Writeup on the basic Risk Management System (RMS) implemented"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Submit application to the Exchange for empanelment as a principal for retail algo trading",
+          "why": "The broker must apply to the Exchange as per the empanelment procedure",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 64,
+              "quote": "The Algo Provider shall make an application to the Exchange for empanelment as per"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure it meets the empanelment criteria set by the Exchange",
+          "why": "Empanelment criteria are specified by the Exchange",
+          "citations": [
+            {
+              "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+              "page": 4,
+              "quote": "Exchanges shall specify the empanelment criteria for the algo providers."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Conduct due diligence on the empaneled algo provider before onboarding",
+          "why": "Broker must perform due diligence before onboarding",
+          "citations": [
+            {
+              "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+              "page": 4,
+              "quote": "Before onboarding an empaneled algo provider on its platform, the broker shall also do the necessary due diligence."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Share subscription charges and brokerage with the algo provider, ensuring full disclosure to clients",
+          "why": "Charges must be disclosed and conflict of interest avoided",
+          "citations": [
+            {
+              "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+              "page": 4,
+              "quote": "Algo providers and brokers may share the subscription charges and brokerage collected from the client. However, prominent and complete disclosures of all the charges shall be made to the client. The broker shall also ensure that such arrangements do not result in any conflict of interest."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Set a static IP address for client API access for client‑generated algos and for broker‑generated TWAP/VWAP algos.",
+          "why": "Static IP is mandatory for API access for client generated algos and for broker‑generated algos.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The need for static IP is mandatory for API access for client generated algos and for algos generated via empanelled algo provider(s) using Vendor API Key or by the broker."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "is mandatory for API access for client generated algos and for algos generated via empanelled algo provider(s) using Vendor API Key or by the broker."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure the static IP for broker‑generated algos is that of the broker or the client.",
+          "why": "Broker‑generated algos static IP shall be that of the broker or the client.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "For the broker-generated algos, the static IP shall be that of the broker or the client."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Implement two‑factor authentication for all client API access.",
+          "why": "Two‑factor authentication is required for API access.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 6,
+              "quote": "System shall authenticate client access to IBT / STWT / other API through two factor authentication"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Use a unique vendor client‑specific API key and whitelist the static IP for client API access.",
+          "why": "API access must be through a unique vendor client‑specific API key and static IP whitelisted by the broker.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 6,
+              "quote": "Brokers shall be required to put in place system, processes and policies to ensure that open APIs are not permitted, and access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Allow clients to update their mapped static IP addresses no more than once per calendar week.",
+          "why": "Clients may update static IP once a week.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "Clients will have the ability to update their mapped static IP addresses as needed, but not more than once a calendar week."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "Clients will have the ability to update their mapped static IP addresses as needed, but not more than once a calendar week."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Submit a writeup on the basic Risk Management System (RMS) implemented for the white‑box algo",
+          "why": "Required for white‑box registration",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 8,
+              "quote": "Writeup on the basic Risk Management System (RMS) implemented"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide an auditor certificate applicable as per Annexure 7 for the white‑box algo",
+          "why": "Required for white‑box registration",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 8,
+              "quote": "Auditor certificate applicable as per Annexure 7"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure sound audit trail for all API /Algo Provider orders and trades, with identification of actual user‑id for all such orders and trades",
+          "why": "Audit trail obligation",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 11,
+              "quote": "The trading member should ensure sound audit trail for all API /Algo Provider orders and trades and be able to provide identification of actual user-id for all such orders and trades"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Keep audit trail data available for at least 5 years",
+          "why": "Retention period",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 11,
+              "quote": "The audit trail data should be available for at least 5 years"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Draft client terms and conditions for using the broker’s white‑box execution algos as per Annexure 11 format.",
+          "why": "The broker must provide terms to the client for the API/Algo Provider facility.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 46,
+              "quote": "The “Terms “Terms and and Conditions” Conditions” shall shall be be provided provided to to the the client for client availing for the availing API /Algo the API /Algo Provider facility as per format attached Annexure 11."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Monitor the flow of algo orders from each client via API and ensure it does not exceed 10 orders per second per exchange/segment.",
+          "why": "Threshold Order Per Second is 10 OPS per exchange/segment.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 5,
+              "quote": "The Threshold Order Per Second is initially set at not exceeding 10 orders per second per exchange /segment"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: If a client’s order flow is below 10 OPS, the broker must tag all such orders with the label ‘Algo’ and provide a generic algo ID from the Exchange.",
+          "why": "Orders below threshold must be tagged and ID provided.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 3,
+              "quote": "All such algo orders via API which are below the defined Threshold Order Per Second (TOPS), shall also be tagged as ‘Algo’."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 43,
+              "quote": "The orders will be tagged with the exchange-provided algorithm ID(s)."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: If a client’s order flow exceeds 10 OPS, the broker must register the algorithm with the Exchange and obtain a registration ID.",
+          "why": "Above threshold requires registration.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 43,
+              "quote": "To register the algorithm, the client must provide the necessary details to the broker, who will forward this information to the relevant exchange(s)."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Forward the registration ID to the client and tag all orders with this ID.",
+          "why": "Exchange issues ID and broker communicates it.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 43,
+              "quote": "The exchange(s) will register the algorithm and issue a registration ID, which will be communicated by the broker to the client."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: If the client changes the algorithm, the broker must notify the Exchange and seek registration updation.",
+          "why": "Client changes require broker notification.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 43,
+              "quote": "If a client desires to make any changes to the algorithm it is the client responsibility to inform the broker. The broker will then notify the exchange and seek appropriate registration updation."
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "not_allowed": [],
+      "open_questions": [
+        {
+          "question": "Broker: Provide writeup on the algo product Required document for white‑box",
+          "why_unclear": "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
+        },
+        {
+          "question": "Broker: Submit auditor certificate (Annexure B2) Required auditor certification",
+          "why_unclear": "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
+        }
+      ],
+      "citation_counts": {
+        "verified": 25,
+        "fixed": 0,
+        "repaired": 0,
+        "rejected": 2,
+        "removed": 0,
+        "moved": 2
+      },
+      "model_id": "groq-gpt-oss-20b",
+      "cost_usd": 0.004758989999999999,
+      "topics": [
+        "Register the white‑box algo product with the Exchange",
+        "Empanel the broker as principal for retail algo trading",
+        "Set up static IP and two‑factor authentication for client API access",
+        "Define risk management and audit trail obligations for the broker",
+        "Draft client terms and undertakings for using the broker’s algo",
+        "Ensure compliance with threshold orders per second and other technical limits"
+      ],
+      "queries": [
+        "registration of algo product whitebox broker",
+        "exchange registration whitebox algo",
+        "empanelment of algo providers broker principal",
+        "broker principal empanelment retail algo",
+        "static IP requirement client API retail algo",
+        "two factor authentication client API retail algo",
+        "risk management broker whitebox algo",
+        "audit trail broker whitebox algo",
+        "terms for clients whitebox algo broker",
+        "client undertaking whitebox algo",
+        "threshold orders per second whitebox algo broker",
+        "technical limits whitebox algo"
+      ],
+      "sources": [
+        "11:65",
+        "11:14",
+        "11:57",
+        "05:5",
+        "05:7",
+        "01:5",
+        "11:64",
+        "11:64",
+        "01:4",
+        "09:2",
+        "09:3",
+        "03:6",
+        "03:2",
+        "01:3",
+        "11:41",
+        "11:45",
+        "01:3",
+        "11:47",
+        "05:8",
+        "05:11",
+        "11:46",
+        "05:8",
+        "03:4",
+        "05:6",
+        "12:2",
+        "03:5",
+        "11:42",
+        "03:3",
+        "06:1",
+        "11:43"
+      ],
+      "mode": "topics",
+      "steps": [
+        {
+          "step": "analyse",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1113,
+          "output_tokens": 246,
+          "cost_usd": 0.00027777,
+          "latency_ms": 1257,
+          "retries": 0
+        },
+        {
+          "step": "draft 1",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 2103,
+          "output_tokens": 545,
+          "cost_usd": 0.00055371,
+          "latency_ms": 2659,
+          "retries": 0
+        },
+        {
+          "step": "draft 2",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 3778,
+          "output_tokens": 772,
+          "cost_usd": 0.00092018,
+          "latency_ms": 3213,
+          "retries": 0
+        },
+        {
+          "step": "draft 3",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1838,
+          "output_tokens": 616,
+          "cost_usd": 0.0005342200000000001,
+          "latency_ms": 4136,
+          "retries": 0
+        },
+        {
+          "step": "draft 4",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 2022,
+          "output_tokens": 2040,
+          "cost_usd": 0.0010781399999999998,
+          "latency_ms": 4393,
+          "retries": 0
+        },
+        {
+          "step": "draft 5",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1991,
+          "output_tokens": 371,
+          "cost_usd": 0.00047203,
+          "latency_ms": 24274,
+          "retries": 0
+        },
+        {
+          "step": "draft 6",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1815,
+          "output_tokens": 564,
+          "cost_usd": 0.00051159,
+          "latency_ms": 1682,
+          "retries": 0
+        },
+        {
+          "step": "check",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1867,
+          "output_tokens": 261,
+          "cost_usd": 0.00041135,
+          "latency_ms": 1499,
+          "retries": 0
+        }
+      ],
+      "dropped": [
+        {
+          "claim": "Broker: Provide writeup on the algo product Required document for white‑box",
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 57,
+          "quote": "12.8.1.1. In case of Whitebox, following documents to be submitted by the empanelled vendor 12.8.1.1.2. Writeup on Algo product",
+          "status": "not_found"
+        },
+        {
+          "claim": "Broker: Submit auditor certificate (Annexure B2) Required auditor certification",
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 57,
+          "quote": "12.8.1.1. In case of Whitebox, following documents to be submitted by the empanelled vendor 12.8.1.1.3. Auditor certificate (i.e. Annexure B2)",
+          "status": "not_found"
+        }
+      ],
+      "incomplete": false,
+      "incomplete_reasons": []
+    }
+  },
+  {
+    "id": "pl_tech_savvy_onboarding",
+    "error": "",
+    "answer": {
+      "plan": [
+        {
+          "step": "Broker: Submit registration request for client’s algo under category “Client Direct API” with the Exchange via the online portal ENIT (https://enit.nseindia.com/ENITInternal/VendorLogin.jsp).",
+          "why": "Broker must register the client’s algo with the Exchange.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 65,
+              "quote": "Algo provider seeking registration for new or any modifications User Interface and Algo Product registration shall provide the requisite documents through the online portal ENIT at following link https://enit.nseindia.com/ENITInternal/VendorLogin.jsp"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure the client’s algo is categorized as “Client Direct API” (front‑end) and include all required details such as product name, frontend write‑up, password policy, version, segments, execution type, browser‑based etc. as per Annexure 9.",
+          "why": "Broker must provide full product details for registration.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 65,
+              "quote": "15.6.1.1. Product name with frontend writeup including password policy, version, segments, exe / browser based etc."
+            }
+          ],
+          "why_unclear": "",
+          "unsupported": false
+        },
+        {
+          "step": "Client: Provide the algorithmic strategy details and any changes to the software to the broker for registration with the Exchange.",
+          "why": "Client must supply the algo details for registration.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 48,
+              "quote": "This procedure will be applicable for granting registration to trading member for a particular strategy for Retail Investors under category “Client Direct API/Member frontend for Retail Algo”"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Ensure that any post‑registration changes to the algo are reported and re‑registration is undertaken as required.",
+          "why": "Changes require re‑registration.",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 7,
+              "quote": "there will be a requirement of re-registration of the Algo."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide API access to client and map the client’s static IP address(es) to the API keys used for trading.",
+          "why": "API access requires static IP mapping.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "is mandatory for API access for client generated algos and for algos generated via empanelled algo provider(s) using Vendor API Key or by the broker. In case of client generated algos, the static IP shall be that of the client"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Allow the client to update the mapped static IP address(es) no more than once per calendar week.",
+          "why": "Update frequency limit.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "Clients will have the ability to update their mapped static IP addresses as needed, but not more than once a calendar week."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Permit the client to provide a secondary static IP address for connectivity redundancy.",
+          "why": "Redundancy allowed.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The client may give only one static IP address (primary), or provide additional Static IP address (secondary) for the purpose of connectivity redundancy"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure that a static IP can only be mapped to one client at a time, except when shared within a family as defined in SEBI circular 2024/169.",
+          "why": "IP sharing restriction.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "A static IP can only be mapped to one client at a time. However, static IPs can be shared between clients provided such clients belong to one family as defined in SEBI circular SEBI/HO/MIRSD/MIRSD-PoD1/P/CIR/2024/169 dated 3 December 2024."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Require a written request/email with 2FA validation from the client for sharing a static IP with a family member.",
+          "why": "Documentation for sharing.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The client shall provide a written request / email from registered email / request using 2FA validation to the broker for sharing the static IP to such family."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Provide the broker with a static IP address (primary) and optionally a secondary static IP address for redundancy.",
+          "why": "Static IP provision.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The client may give only one static IP address (primary), or provide additional Static IP address (secondary) for the purpose of connectivity redundancy"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Ensure the static IP used for API access is the client’s own IP address.",
+          "why": "Client-generated algo IP requirement.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "In case of client generated algos, the static IP shall be that of the client"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Update the mapped static IP address no more than once per calendar week, unless extraordinary circumstances apply.",
+          "why": "Update limit.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "Clients will have the ability to update their mapped static IP addresses as needed, but not more than once a calendar week."
+            },
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "Clients may reach out to the broker in extraordinary cases where they have already updated the static IP once a week but need to make changes due to extenuating circumstances."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: If sharing a static IP with a family member, submit a written request/email with 2FA validation to the broker.",
+          "why": "IP sharing documentation.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The client shall provide a written request / email from registered email / request using 2FA validation to the broker for sharing the static IP to such family."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Maintain audit trail for all API/algo orders and trades for at least 5 years",
+          "why": "Requirement for audit trail duration",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 45,
+              "quote": "The audit trail data should be available for at least 5 years."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide identification of actual user-id for all API/algo orders and trades",
+          "why": "Requirement for user-id identification",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 45,
+              "quote": "be able to provide identification of actual user-id for all such orders and trades."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Tag all algo orders with a unique identifier provided by the Exchange",
+          "why": "Requirement for unique identifier",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 47,
+              "quote": "All algo orders shall be tagged with a unique identifier provided by the Exchange in order to establish audit trail"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Authenticate access to API through two‑factor authentication",
+          "why": "Requirement for 2FA",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 47,
+              "quote": "Trading Member to authenticate access to API through two factor authentication"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Monitor APIs for prohibited activities and handle investor grievances related to algo trading",
+          "why": "Monitoring and grievance handling duties",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 47,
+              "quote": "Brokers shall be solely responsible for handling investor grievances related to algo"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure ongoing monitoring and assessment of any outsourced third‑party service provider per contract terms",
+          "why": "Outsourcing monitoring requirement",
+          "citations": [
+            {
+              "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+              "page": 82,
+              "quote": "provides for the continuous monitoring and assessment by the intermediary of the third party"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Obtain a written undertaking from the client that the client is a ‘Tech‑savvy Retail Client’ and meets SEBI definition of developing own algos using programming knowledge.",
+          "why": "To comply with static IP provision for tech‑savvy clients.",
+          "citations": [
+            {
+              "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+              "page": 2,
+              "quote": "Trading Members who are registering such “Tech‑Savvy Retail Client” shall take an undertaking from such clients that “such clients meet the requirements of the SEBI definition of ‘Tech‑savvy’ Retail clients i.e. they are Retail clients who develop their own algos using programming knowledge.”"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure the client is not provided static IP access unless the client is a tech‑savvy retail client.",
+          "why": "Misclassification or misuse of static IPs is a violation.",
+          "citations": [
+            {
+              "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+              "page": 2,
+              "quote": "Trading Members and Algo Providers must not, under any circumstances, provide Static IP access to retail clients who do not fall under the category of ‘Tech‑savvy Retail Investors’ for Algorithmic Trading."
+            }
+          ],
+          "why_unclear": "",
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide the client with prominent and complete disclosure of all subscription charges and brokerage collected for API services.",
+          "why": "Required disclosure to avoid conflict of interest.",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 12,
+              "quote": "Algo providers and brokers may share the subscription charges and brokerage collected from the client. However, prominent and complete disclosures of all the charges shall be made to the client."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 47,
+              "quote": "...prominent and complete disclosures of all the charges shall be made to the client."
+            }
+          ],
+          "why_unclear": "",
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Charge the client fees/subscription charges for providing API services over and above brokerage and exchange charges.",
+          "why": "Broker may charge such fees as per standards.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 6,
+              "quote": "The broker may charge the client fees/subscription charges for providing the API services which will be over and above the brokerage charged to the client including any charges levied by the stock exchanges for algorithm registration and recovered from the client."
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "not_allowed": [],
+      "open_questions": [],
+      "citation_counts": {
+        "verified": 25,
+        "fixed": 0,
+        "repaired": 0,
+        "rejected": 0,
+        "removed": 0,
+        "moved": 0
+      },
+      "model_id": "groq-gpt-oss-20b",
+      "cost_usd": 0.0062244200000000005,
+      "topics": [
+        "Client Algo Registration with Exchange",
+        "Broker as Principal and Empanelment Requirements",
+        "API Access Standards and Static IP Mandate",
+        "Risk Management and Liability of Broker",
+        "Ongoing Monitoring and Audit Trail Obligations",
+        "Client Undertakings and Compliance Charges"
+      ],
+      "queries": [
+        "client direct API algo registration exchange",
+        "registration of algo product client",
+        "broker principal empanelment algo provider",
+        "empanelment of algo providers broker",
+        "API Access Standards for Clients static IP",
+        "static IP mandatory broker",
+        "risk management fully responsible broker",
+        "broker liable for client algo",
+        "audit trail broker servers algo",
+        "ongoing monitoring client algo",
+        "client undertaking static IP compliance",
+        "subscription charges broker client"
+      ],
+      "sources": [
+        "11:43",
+        "11:65",
+        "11:48",
+        "05:7",
+        "11:43",
+        "11:64",
+        "01:5",
+        "11:64",
+        "01:4",
+        "11:74",
+        "03:2",
+        "11:41",
+        "11:41",
+        "03:2",
+        "03:2",
+        "11:33",
+        "07:1",
+        "07:1",
+        "07:1",
+        "11:33",
+        "11:45",
+        "11:47",
+        "01:3",
+        "15:82",
+        "11:47",
+        "03:6",
+        "11:41",
+        "05:12",
+        "12:2",
+        "11:47"
+      ],
+      "mode": "topics",
+      "steps": [
+        {
+          "step": "analyse",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1112,
+          "output_tokens": 209,
+          "cost_usd": 0.00026428000000000004,
+          "latency_ms": 1370,
+          "retries": 0
+        },
+        {
+          "step": "draft 1",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1807,
+          "output_tokens": 481,
+          "cost_usd": 0.00048035000000000005,
+          "latency_ms": 1591,
+          "retries": 0
+        },
+        {
+          "step": "draft 2",
+          "model": "groq-gpt-oss-20b",
+          "status": "failed",
+          "input_tokens": 3768,
+          "output_tokens": 711,
+          "cost_usd": 0.00089652,
+          "latency_ms": 3156,
+          "retries": 0,
+          "note": "BadModelOutput: model reply is not valid JSON: Expecting ',' delimiter: line 1 column 530 (char 529) (finish_reason=stop, reply starts: '{\"plan\":[{\"step\":\"Broker: Submit application to Exchange for empanelment of the client’s algo provider as per Section 15 of the Trading‑Software Circular.\",\"why\":\"",
+          "cause": "error"
+        },
+        {
+          "step": "draft 3",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 3704,
+          "output_tokens": 1886,
+          "cost_usd": 0.00130864,
+          "latency_ms": 4149,
+          "retries": 0
+        },
+        {
+          "step": "draft 4",
+          "model": "groq-gpt-oss-20b",
+          "status": "failed",
+          "input_tokens": 3610,
+          "output_tokens": 1778,
+          "cost_usd": 0.00125378,
+          "latency_ms": 3974,
+          "retries": 0,
+          "note": "BadModelOutput: model reply is not valid JSON: Expecting ',' delimiter: line 1 column 372 (char 371) (finish_reason=stop, reply starts: '{\"plan\":[{\"step\":\"Broker: Ensure only clients who fulfil eligibility criteria are permitted to use the DMA facility.\",\"why\":\"Broker must ensure eligibility of clie",
+          "cause": "error"
+        },
+        {
+          "step": "draft 5",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1815,
+          "output_tokens": 726,
+          "cost_usd": 0.0005699100000000001,
+          "latency_ms": 1942,
+          "retries": 0
+        },
+        {
+          "step": "draft 6",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 3520,
+          "output_tokens": 1192,
+          "cost_usd": 0.00102752,
+          "latency_ms": 3546,
+          "retries": 0
+        },
+        {
+          "step": "check",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1938,
+          "output_tokens": 261,
+          "cost_usd": 0.00042342000000000004,
+          "latency_ms": 1440,
+          "retries": 0
+        }
+      ],
+      "dropped": [],
+      "incomplete": true,
+      "incomplete_reasons": [
+        "topic 2 failed: error",
+        "topic 4 failed: error"
+      ]
+    }
+  },
+  {
+    "id": "pl_ra_for_black_box",
+    "error": "",
+    "answer": {
+      "plan": [
+        {
+          "step": "Individual developer must obtain a NISM certification for research analysts as specified by the Board or other certification recognized by the Board from time to time.",
+          "why": "Certification requirement for research analysts.",
+          "citations": [
+            {
+              "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+              "page": 9,
+              "quote": "s, individuals employed as research analyst and partners of a research analyst, if any, shall have, at all times, a NISM certification for research analysts as specified by the Board or other certification recognized by the Board from time to time:"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "The developer must ensure that the certification is renewed before expiry to maintain continuity in compliance.",
+          "why": "Continuous certification requirement.",
+          "citations": [
+            {
+              "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+              "page": 9,
+              "quote": "Provided further that fresh certification must be obtained before expiry of the validity of the existing certification to ensure continuity in compliance with certification requirements."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "The developer must register as a research entity under the SEBI (Research Analysts) Regulations, 2014 (as amended), since he is not employed by an existing research entity.",
+          "why": "Registration requirement for non‑employed research analysts.",
+          "citations": [
+            {
+              "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+              "page": 85,
+              "quote": "The research entity, which employs individuals as research analysts, is required to obtain registration certificate under the RA Regulations."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Must adhere to applicable regulations/circulars/directions specified by SEBI from time to time in relation to disclosure and mitigation of any actual or potential conflict of interest.",
+          "why": "Conflict of interest rule applies to RA.",
+          "citations": [
+            {
+              "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+              "page": 58,
+              "quote": "The RA shall adhere to the applicable regulations/ circulars/ directions specified by SEBI from time to time in relation to disclosure and mitigation of any actual or potential conflict of interest."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Must ensure personal interest does not conflict with duty to clients and client’s interest always takes primacy in advice, investment decisions and transactions.",
+          "why": "Standard RA obligation.",
+          "citations": [
+            {
+              "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+              "page": 42,
+              "quote": "ensure that their personal interest does not, at any time conflict with their duty to their clients and client’s interest always takes primacy in their advice, investment decisions and transactions;"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Must make appropriate disclosure to clients of possible source or potential areas of conflict of interest which would impair ability to render fair, objective and unbiased services.",
+          "why": "Disclosure requirement.",
+          "citations": [
+            {
+              "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+              "page": 42,
+              "quote": "make appropriate disclosure to the clients of possible source or potential areas of conflict of interest which would impair their ability to render fair, objective and unbiased services;"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Must endeavor to reduce opportunities for conflict through prescriptive measures such as information barriers to block or hinder the flow of information between research and sales/trading functions.",
+          "why": "Conflict mitigation measure.",
+          "citations": [
+            {
+              "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+              "page": 42,
+              "quote": "endeavor to reduce opportunities for conflict through prescriptive measures such as through information barriers to block or hinder the"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Must disclose all material information about himself including business activity, disciplinary history, terms and conditions on which he offers services.",
+          "why": "Disclosure in research reports.",
+          "citations": [
+            {
+              "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+              "page": 17,
+              "quote": "A research analyst or research entity shall disclose all material information about itself including its business activity, disciplinary history, the terms and conditions on which it offers"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Must ensure that he is not employed as a research analyst while also performing sales trading, dealing, corporate finance advisory or any other activity that may affect independence of his research report.",
+          "why": "Independence requirement.",
+          "citations": [
+            {
+              "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+              "page": 17,
+              "quote": "Research entity shall ensure that the individuals employed as research analyst are separate from other employees who are performing sales trading, dealing, corporate finance advisory or any other activity that may affect the independence of its research report;"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Algo provider: Must be empanelled under NSE/INVG/70309 by 05-Feb-26",
+          "why": "Empanelment dates listed in Excerpt 3",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 74,
+              "quote": "05-Feb-26 Algo Provider Provisional Empanelment for providing Algorithmic Trading Solution"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Algo provider: Must provide declaration of cyber / adverse technical incident for previous 3 years",
+          "why": "Required by para 4.2 of NSE/INVG/70309",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "As per the empanelment criteria, the Algo Provider shall provide a"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Register as a Research Analyst (RA) with SEBI",
+          "why": "Must be RA to deploy black box algo",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "the Algo Provider shall Register as a Research Analyst and maintain a detailed research report for each such algo and confirm to the exchanges that such report has been maintained"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Maintain a detailed research report for each black box algo",
+          "why": "Required by SEBI circular",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "maintain a detailed research report for each such algo and confirm to the exchanges that such report has been maintained"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Confirm to exchanges that the research report has been maintained",
+          "why": "Compliance requirement",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "confirm to the exchanges that such report has been maintained"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Register as an Algo Provider with SEBI",
+          "why": "RA wishing to deploy black box algo must become an Algo Provider",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "any RA wishing to deploy any Black Box Algo shall be required to become an Algo Provider before being able to provide a Black Box Algo"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Host all black box algo strategies on the broker’s server",
+          "why": "Mandatory hosting requirement",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "all the strategies shall be run on the brokers servers. The order messages shall be originated from brokers server"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Ensure order messages originate from broker’s server",
+          "why": "Part of hosting requirement",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "The order messages shall be originated from brokers server"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Developer: Provide static IP of the Trading Member’s server for the algo platform",
+          "why": "Static IP of the Trading Member’s server is required for retail clients trading through the Trading Member using such an Algo platform",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 3,
+              "quote": "platform developed by empanelled Algo vendor is hosted on Trading Member’s infrastructure. Whose static IP shall be required in case Retail clients are trading through the Trading Member using such Algo platform developed by the Algo Provider."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure orders placed through any algo are executed and monitored as per SEBI/NSE circular requirements.",
+          "why": "Broker must be responsible for orders placed through any algo.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 52,
+              "quote": "TM shall be responsible for the orders placed through any algo or otherwise."
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "not_allowed": [
+        {
+          "what": "Hosting black box algo on the developer’s own servers",
+          "alternative": "Host on broker’s server as per NSE circular",
+          "citations": [
+            {
+              "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+              "page": 2,
+              "quote": "all the strategies shall be run on the brokers servers"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "what": "Hosting the black box algo on the developer’s own servers",
+          "alternative": "Host the algo on the broker’s server with a static IP whitelisted by the broker and provide a unique vendor client specific API key",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 6,
+              "quote": "Brokers shall be required to put in place system, processes and policies to ensure that open APIs are not permitted, and access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users and unique vendor API key and whitelisted IP for algo providers to ensure identification and traceability of algo provider and the end user i.e. investor."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 46,
+              "quote": "Trading Member shall not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability of the end user (i.e. investor)"
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "open_questions": [
+        {
+          "question": "Whether the developer must also register as a Research Analyst under SEBI regulations.",
+          "why_unclear": "No explicit mention of registration requirement in the provided excerpts."
+        },
+        {
+          "question": "What subscription charges are applicable to the broker for providing algo trading services to retail investors?",
+          "why_unclear": "No subscription charge details are present in the provided excerpts."
+        },
+        {
+          "question": "What specific research analyst registration or certification is required for the developer before selling black box algo strategies?",
+          "why_unclear": "The excerpts do not contain the research analyst rules relevant to this scenario."
+        },
+        {
+          "question": "Vendor or provider hosting strategies on its own servers. (alternative: Host the strategy on the broker’s servers.)",
+          "why_unclear": "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
+        }
+      ],
+      "citation_counts": {
+        "verified": 21,
+        "fixed": 0,
+        "repaired": 1,
+        "rejected": 1,
+        "removed": 0,
+        "moved": 1
+      },
+      "model_id": "groq-gpt-oss-20b",
+      "cost_usd": 0.00425422,
+      "topics": [
+        "Research analyst registration and certification",
+        "Conflict of interest and disclosure requirements",
+        "Empanelment of algo provider and registration",
+        "Black box algo specifications and limits",
+        "Static IP and unique vendor client specific API key",
+        "Broker principal responsibilities and subscription charges"
+      ],
+      "queries": [
+        "registration of research analyst SEBI 2026-06-01",
+        "certification of research analyst SEBI 2026-06-01",
+        "conflict of interest disclosure SEBI 2026-10-10",
+        "disclosures research analyst SEBI 2026-10-10",
+        "empanelment of algo provider NSE 2025-07-22",
+        "registration of algo product NSE 2025-07-22",
+        "black box algo NSE 2025-07-22",
+        "specified threshold SEBI 2025-02-04",
+        "static IP requirement NSE 2025-05-05",
+        "unique vendor client specific API key SEBI 2025-02-04",
+        "broker shall be the principal SEBI 2025-02-04",
+        "subscription charges broker NSE 2025-05-05"
+      ],
+      "sources": [
+        "15:1",
+        "15:85",
+        "14:38",
+        "14:9",
+        "15:85",
+        "15:58",
+        "14:17",
+        "15:42",
+        "15:60",
+        "15:71",
+        "09:2",
+        "08:1",
+        "11:74",
+        "08:1",
+        "11:74",
+        "09:2",
+        "02:1",
+        "09:2",
+        "15:105",
+        "05:3",
+        "09:3",
+        "03:6",
+        "04:1",
+        "11:46",
+        "03:1",
+        "12:1",
+        "11:43",
+        "15:105",
+        "11:52",
+        "08:1"
+      ],
+      "mode": "topics",
+      "steps": [
+        {
+          "step": "analyse",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1114,
+          "output_tokens": 304,
+          "cost_usd": 0.00029882000000000004,
+          "latency_ms": 1310,
+          "retries": 0
+        },
+        {
+          "step": "draft 1",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1723,
+          "output_tokens": 506,
+          "cost_usd": 0.00047507000000000007,
+          "latency_ms": 1485,
+          "retries": 0
+        },
+        {
+          "step": "draft 2",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 3532,
+          "output_tokens": 1124,
+          "cost_usd": 0.00100508,
+          "latency_ms": 4273,
+          "retries": 0
+        },
+        {
+          "step": "draft 3",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 2014,
+          "output_tokens": 364,
+          "cost_usd": 0.00047342000000000006,
+          "latency_ms": 1538,
+          "retries": 0
+        },
+        {
+          "step": "draft 4",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 2129,
+          "output_tokens": 576,
+          "cost_usd": 0.00056929,
+          "latency_ms": 2026,
+          "retries": 0
+        },
+        {
+          "step": "draft 5",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1911,
+          "output_tokens": 519,
+          "cost_usd": 0.0005117100000000001,
+          "latency_ms": 1729,
+          "retries": 0
+        },
+        {
+          "step": "draft 6",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1834,
+          "output_tokens": 437,
+          "cost_usd": 0.0004691,
+          "latency_ms": 1506,
+          "retries": 0
+        },
+        {
+          "step": "check",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1717,
+          "output_tokens": 444,
+          "cost_usd": 0.00045173,
+          "latency_ms": 1650,
+          "retries": 0
+        }
+      ],
+      "dropped": [
+        {
+          "claim": "Vendor or provider hosting strategies on its own servers.",
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 52,
+          "quote": "All strategies, including those of empanelled algo providers, must run on the broker's servers, so a vendor or provider hosting strategies on its own servers goes in not_allowed.",
+          "status": "not_found"
+        }
+      ],
+      "incomplete": false,
+      "incomplete_reasons": []
+    }
+  },
+  {
+    "id": "pl_existing_api_broker",
+    "error": "",
+    "answer": {
+      "plan": [
+        {
+          "step": "Broker: Apply for provisional empanelment as an Algo Provider with the Exchange",
+          "why": "The broker must obtain provisional empanelment to provide API access to clients",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 74,
+              "quote": "Algo Provider - Provisional Empanelment for providing Algorithmic Trading Solutions"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Obtain ISO 27001:2022 certification within 3 months of empanelment",
+          "why": "Empanelment is provisional until ISO certification is completed",
+          "citations": [
+            {
+              "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+              "page": 3,
+              "quote": "empanelment will be a provisional empanelment subject to completion of the ISO certification within 3 months from the date of empanelment with the exchange."
+            },
+            {
+              "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+              "page": 3,
+              "quote": "Criteria related to ISO certification (New) - 27001:2022"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Submit VAPT reports covering Application, APIs, Infrastructure every half‑year",
+          "why": "VAPT reports are required for empanelment",
+          "citations": [
+            {
+              "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+              "page": 3,
+              "quote": "VAPT reports covering assessment of the Application, APIs, Infrastructure along with Closure report (ATR) from CERT‑In empanelled auditor"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide periodic submission of System, Cyber and VAPT Audit of Application Service Provider",
+          "why": "Periodic audit submission is required for Algo Providers",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 74,
+              "quote": "Periodic submission of System, Cyber and VAPT Audit of Application Service Provider (ASP)"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure that the broker remains the principal and the algo provider acts as its agent when using the broker’s API",
+          "why": "Broker must be principal per exchange rule",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 64,
+              "quote": "brokers shall be the principal while algo provider shall act as its agent, while using the API provided by the broker"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Evaluate vendor empanelment for non‑neat front end solutions if needed",
+          "why": "Vendor empanelment is required for certain solutions",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 74,
+              "quote": "Vendor Empanelment for providing Non‑Neat Front End Solutions"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Maintain records of all empanelment applications, ISO certification, VAPT reports and audit submissions",
+          "why": "Record‑keeping is implied by the requirement to submit reports",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 74,
+              "quote": "Periodic submission of System, Cyber and VAPT Audit of Application Service Provider (ASP)"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure all client‑generated algos are run only through one of the predefined API keys and that a static IP is mapped to each API key.",
+          "why": "Static IP mandatory for API access for client‑generated algos.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "er will ensure that non-registered algos are run only through one of the predefined API keys. Other API keys can be used only for registered algos."
+            },
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The need for static IP is mandatory for API access for client generated algos"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Map the static IP of the client (or vendor for empanelled provider) to the API keys used for algos generated via empanelled algo provider(s) or by the broker.",
+          "why": "Static IP requirement for empanelled provider and broker‑generated algos.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "In case of algos generated via empanelled algo provider(s), the static IP shall be that of the vendor or the client."
+            },
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "For the broker-generated algos, the static IP shall be that of the broker or the client."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "In case of algos generated via empanelled algo provider(s), the static IP shall be that of the vendor or the client."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "For the broker-generated algos, the static IP shall be that of the broker or the client."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide clients with the option to supply one primary static IP and, optionally, a secondary static IP for redundancy.",
+          "why": "Secondary IP allowed for connectivity redundancy.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "The client may give only one static IP address (primary), or provide additional Static IP address (secondary) for the purpose of connectivity redundancy."
+            },
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "The client may give only one static IP address (primary), or provide additional Static IP address (secondary) for the purpose of connectivity redundancy."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Allow clients to update their mapped static IP addresses no more than once per calendar week, and permit extraordinary changes only with broker approval.",
+          "why": "Update frequency limitation and extraordinary case provision.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 2,
+              "quote": "Clients will have the ability to update their mapped static IP addresses as needed, but not more than once a calendar week."
+            },
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 41,
+              "quote": "Clients will have the ability to update their mapped static IP addresses as needed, but not more than once a calendar week. Clients may reach out to the broker in extraordinary cases where they have already updated the static IP once a week but need to make changes due to extenuating circumstances."
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "not_allowed": [],
+      "open_questions": [
+        {
+          "question": "Does the broker need to obtain separate empanelment for each client API access or a single empanelment covers all clients?",
+          "why_unclear": "Both the broker and the algo provider are mentioned but no explicit rule on per‑client empanelment"
+        },
+        {
+          "question": "What specific market data licensing and distribution rules must the broker comply with when providing market data to clients via API, and what controls are required by the Exchange for such provision?",
+          "why_unclear": "No explicit rule on market data licensing or distribution is present in the provided excerpts; only a mention of required controls in Excerpt 4, but the exact licensing requirements are not stated."
+        },
+        {
+          "question": "Broker: Ensure all algorithmic trading strategies are hosted on the broker’s servers; hosting on a vendor or client server is not allowed. All strategies must run on broker servers per exchange rule.",
+          "why_unclear": "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
+        },
+        {
+          "question": "Hosting algo strategies on a vendor’s own servers (alternative: Host strategies on the broker’s servers or on the client’s own static IP)",
+          "why_unclear": "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
+        },
+        {
+          "question": "Vendor or provider hosting strategies on its own servers for client algos. (alternative: Host all strategies on the broker’s servers.)",
+          "why_unclear": "Not confirmed: no quote from the documents was found for this, so check it before acting on it."
+        }
+      ],
+      "citation_counts": {
+        "verified": 18,
+        "fixed": 0,
+        "repaired": 0,
+        "rejected": 3,
+        "removed": 0,
+        "moved": 3
+      },
+      "model_id": "groq-gpt-oss-20b",
+      "cost_usd": 0.00653962,
+      "topics": [
+        "Registration of Algo Product with Exchange",
+        "Empanelment of Algo Provider and Vendor Requirements",
+        "Static IP and Hosting Requirements for API Access",
+        "API Access Standards and Client Responsibilities",
+        "Risk Management and Liability for Algo Execution",
+        "Market Data Licensing and Distribution Rules"
+      ],
+      "queries": [
+        "broker registration of algo product exchange",
+        "broker registration of algo product NSE 2025-07-22",
+        "broker empanelment of algo provider ISO certification",
+        "broker empanelment of algo provider VAPT",
+        "broker static IP requirement API access",
+        "broker static IP mandatory NSE 2025-11-03",
+        "broker API access standards clients NSE 2025-05-05",
+        "broker API access standards clients static IP",
+        "broker risk management algo NSE 2025-05-05",
+        "broker fully responsible liable NSE 2025-05-05",
+        "broker market data distribution API NSE 2025-05-05",
+        "broker market data licensing API"
+      ],
+      "sources": [
+        "11:65",
+        "08:1",
+        "02:2",
+        "05:5",
+        "08:1",
+        "08:3",
+        "11:74",
+        "08:3",
+        "11:74",
+        "11:64",
+        "03:2",
+        "09:3",
+        "11:41",
+        "11:41",
+        "03:2",
+        "05:3",
+        "11:43",
+        "04:1",
+        "03:1",
+        "11:41",
+        "11:52",
+        "11:52",
+        "05:15",
+        "05:15",
+        "08:1",
+        "11:45",
+        "03:5",
+        "07:1",
+        "11:18",
+        "07:1"
+      ],
+      "mode": "topics",
+      "steps": [
+        {
+          "step": "analyse",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1120,
+          "output_tokens": 261,
+          "cost_usd": 0.00028436,
+          "latency_ms": 1393,
+          "retries": 0
+        },
+        {
+          "step": "draft 1",
+          "model": "groq-gpt-oss-20b",
+          "status": "failed",
+          "input_tokens": 4002,
+          "output_tokens": 1548,
+          "cost_usd": 0.00123762,
+          "latency_ms": 4158,
+          "retries": 0,
+          "note": "BadModelOutput: model reply is not valid JSON: Expecting ',' delimiter: line 1 column 1023 (char 1022) (finish_reason=stop, reply starts: '{\"plan\":[{\"step\":\"Broker: Submit product registration for retail algo product via ENIT portal at https://enit.nseindia.com/ENITInternal/VendorLogin.jsp\",\"why\":\"M",
+          "cause": "error"
+        },
+        {
+          "step": "draft 2",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 2009,
+          "output_tokens": 673,
+          "cost_usd": 0.00058381,
+          "latency_ms": 1989,
+          "retries": 0
+        },
+        {
+          "step": "draft 3",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 3788,
+          "output_tokens": 1606,
+          "cost_usd": 0.0012221200000000002,
+          "latency_ms": 3552,
+          "retries": 0
+        },
+        {
+          "step": "draft 4",
+          "model": "groq-gpt-oss-20b",
+          "status": "failed",
+          "input_tokens": 3720,
+          "output_tokens": 1277,
+          "cost_usd": 0.00109212,
+          "latency_ms": 3685,
+          "retries": 0,
+          "note": "BadModelOutput: model reply is not valid JSON: Expecting ',' delimiter: line 1 column 436 (char 435) (finish_reason=stop, reply starts: '{\"plan\":[{\"step\":\"Broker: Tag all orders received via API from clients or algo provider’s platform as Algo and include required tags as per Implementation Standard",
+          "cause": "error"
+        },
+        {
+          "step": "draft 5",
+          "model": "groq-gpt-oss-20b",
+          "status": "failed",
+          "input_tokens": 3956,
+          "output_tokens": 1670,
+          "cost_usd": 0.0012737199999999999,
+          "latency_ms": 3993,
+          "retries": 0,
+          "note": "BadModelOutput: model reply is not valid JSON: Expecting ',' delimiter: line 1 column 415 (char 414) (finish_reason=stop, reply starts: '{\"plan\":[{\"step\":\"Broker: Ensure all algorithmic strategies run on broker\\'s servers and order messages originate from broker\\'s server.\",\"why\":\"All strategies sha",
+          "cause": "error"
+        },
+        {
+          "step": "draft 6",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1645,
+          "output_tokens": 170,
+          "cost_usd": 0.00034085,
+          "latency_ms": 1379,
+          "retries": 0
+        },
+        {
+          "step": "check",
+          "model": "groq-gpt-oss-20b",
+          "status": "ok",
+          "input_tokens": 1302,
+          "output_tokens": 788,
+          "cost_usd": 0.00050502,
+          "latency_ms": 1938,
+          "retries": 0
+        }
+      ],
+      "dropped": [
+        {
+          "claim": "Broker: Ensure all algorithmic trading strategies are hosted on the broker’s servers; hosting on a vendor or client server is not allowed. All strategies must run on broker servers per exchange rule.",
+          "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+          "page": 2,
+          "quote": "All strategies, including those of empanelled algo providers, must run on the broker's servers, so a vendor or provider hosting strategies on its own servers goes in not_allowed.",
+          "status": "not_found"
+        },
+        {
+          "claim": "Hosting algo strategies on a vendor’s own servers",
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 64,
+          "quote": "All strategies, including those of empanelled algo providers, must run on the broker's servers",
+          "status": "not_found"
+        },
+        {
+          "claim": "Vendor or provider hosting strategies on its own servers for client algos.",
+          "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+          "page": 2,
+          "quote": "All strategies, including those of empanelled algo providers, must run on the broker's servers, so a vendor or provider hosting strategies on its own servers goes in not_allowed.",
+          "status": "not_found"
+        }
+      ],
+      "incomplete": true,
+      "incomplete_reasons": [
+        "topic 1 failed: error",
+        "topics 4-5 failed: error"
+      ]
+    }
+  }
+]
