@@ -563,7 +563,7 @@ Nxtwave reviewed the submission and asked for five things. Status:
 | Both rate limits for every model | Done |
 | Optimize reaching 0.8 on the full 20-scenario set | Not met (see below) |
 | No silent partial plan when a cost cap is hit | Done |
-| Hallucination rate counts unsupported claims, report over all 20 | Rate done, report covers 3 of 20 so far |
+| Hallucination rate counts unsupported claims, report over all 20 | Rate done, report covers 20 of 20 on gpt-oss-120b (see Report over all 20 scenarios) |
 
 The changes:
 
@@ -646,11 +646,46 @@ To score them again with no model call:
 python scripts\rescore.py examples\answers_12dec_3_scenarios.json --out reports\rescore_examples.csv
 ```
 
-To build one report over more scenarios, run the eval on other scenarios with its own `--out` name, then give `rescore.py` all the answers files. The later file wins if a scenario is in both:
+## Report over all 20 scenarios (13 Dec)
+
+The reviewer asked for a hallucination report over all 20 scenarios. On the Groq free tier each model gets about 200,000 tokens a day and one answer uses about 20,000, so 20 answers do not fit on one key in one day. So the 120b answers come from two free Groq accounts:
+
+| Run | Scenarios |
+|---|---|
+| 12 Dec, account 1 | ex1 to ex3 |
+| 13 Dec, account 1 | 3 not allowed, 3 unsettled, am_market_orders_nnf, am_algo_in_broker_app |
+| 13 Dec, account 2 | 3 amended (am_ra_call_recordings, am_empanelment_iso, am_glide_path_dates) and all six pl_ scenarios |
+
+Same model on every step (gpt-oss-120b), topics mode, careful check, 12 excerpts, keyword points. Then `rescore.py` scores all the answers files together with the new hallucination rate:
 
 ```powershell
-python scripts\run_eval.py --model groq-gpt-oss-120b --ids na_guaranteed_returns_ad,na_vendor_offshore_servers,un_vendor_platform_static_ip,un_ops_per_exchange_or_segment,am_market_orders_nnf,am_algo_in_broker_app --out reports\eval_13dec_6_scenarios.csv
-python scripts\rescore.py examples\answers_12dec_3_scenarios.json reports\answers_13dec_6_scenarios.json --out examples\rescore_all.csv
+python scripts\rescore.py examples\answers_12dec_3_scenarios.json examples\answers_13dec_groq-gpt-oss-120b.json examples\answers_13dec_groq-gpt-oss-120b_acct2.json --out examples\rescore_all.csv
 ```
 
-It prints `scored N of 20 scenarios` and the missing ids. The 6-scenario run is planned for 13 Dec (Pending). It would bring the report to 9 of 20.
+Before the second account I had run the same 9 scenarios on qwen3.8-27b (3 amended) and gpt-oss-20b (6 plan). Those answers are kept in `examples/` too, so the same 9 scenarios can be compared across models:
+
+| Report | Scenarios | Accuracy | Hallucination | Quote rejection | Unbacked claims | Quality | Incomplete |
+|---|---|---|---|---|---|---|---|
+| All 20 on gpt-oss-120b | 20 of 20 | 0.66 | 0.02 | 0.02 | 0.02 | 0.65 | 0 |
+| Same 9 on gpt-oss-120b (account 2) | 9 | 0.63 | 0.02 | 0.01 | 0.02 | 0.62 | 0 |
+| Same 9 on qwen (3) and 20b (6) | 9 | 0.53 | 0.04 | 0.04 | 0.05 | 0.51 | 4 |
+| qwen3.8-27b only | 3 | 0.84 | 0.00 | 0.00 | 0.00 | 0.84 | 2 |
+| gpt-oss-20b only | 6 | 0.38 | 0.05 | 0.05 | 0.06 | 0.36 | 2 |
+
+How to read it:
+
+- The first line is one model on all 20. Two accounts only changes whose daily token limit is used, not the model or the settings.
+- On the same 9 scenarios the 120b beats the qwen and 20b mix (quality 0.62 against 0.51) and finished every answer.
+- Qwen's 0.84 is 3 scenarios, 2 of them incomplete, so it is too few to say Qwen is better.
+- Incomplete answers are flagged, not hidden. On Qwen, some topic replies were cut at `max_output_tokens: 900` (Groq gives Qwen only 1,000 output tokens a minute). On the 20b, some topic replies were not valid JSON. In both cases that topic is dropped and the answer says `incomplete: true` with the reason. Nothing is filled in.
+- 0.8 is not reached on this report either.
+
+To score the qwen and 20b runs again:
+
+```powershell
+python scripts\rescore.py examples\answers_13dec_groq-qwen3-27b.json examples\answers_13dec_groq-qwen3-27b_b.json examples\answers_13dec_groq-gpt-oss-20b.json examples\answers_13dec_groq-gpt-oss-20b_b.json --out examples\rescore_qwen_20b.csv
+```
+
+The `_b` files are reruns of scenarios that came back incomplete or with a connection error. The later file wins.
+
+Files in `examples/`: `answers_13dec_<model>.json` (full answers), `eval_13dec_<model>.csv` and `_summary.csv` (eval output), `rescore_all.csv` (all 20 on the 120b) and `rescore_qwen_20b.csv` (the other two models).
