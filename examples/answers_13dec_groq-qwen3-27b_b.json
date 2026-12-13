@@ -1,0 +1,590 @@
+[
+  {
+    "id": "am_empanelment_iso",
+    "error": "",
+    "answer": {
+      "plan": [
+        {
+          "step": "Algo provider: Apply for provisional empanelment without holding ISO 27001:2022 certification.",
+          "why": "The rules allow provisional empanelment subject to completing ISO certification within 3 months.",
+          "citations": [
+            {
+              "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+              "page": 3,
+              "quote": "the empanelment will be a provisional empanelment subject to completion of the ISO certification within 3 months"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Algo provider: Complete ISO 27001:2022 certification within 3 months from the date of empanelment.",
+          "why": "Provisional status is conditional on finishing the certification within this specific timeframe.",
+          "citations": [
+            {
+              "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+              "page": 3,
+              "quote": "completion of the ISO certification within 3 months from the date of empanelment with the exchange"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Algo provider: Submit System, Cyber and VAPT Audit reports as part of the application.",
+          "why": "The exchange requires periodic submission of these specific audit types for Application Service Providers.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 74,
+              "quote": "Periodic submission of System, Cyber and VAPT Audit of Application Service Provider (ASP)"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Algo provider: Ensure the proprietor or any director/partner has 2 years of Securities Market experience.",
+          "why": "This is a mandatory criterion for the empanelment application.",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 5,
+              "quote": "2 years of Securities Market experience for the Proprietor/Directors (Any 1)/Partners (Any 1)"
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "not_allowed": [],
+      "open_questions": [
+        {
+          "question": "Are ISO 27001, CMM, or SOC certifications mandatory for initial empanelment?",
+          "why_unclear": "The provided excerpts do not list specific certification requirements like ISO 27001, CMM, or SOC, only mentioning VAPT audits and general minimum requirements."
+        },
+        {
+          "question": "What specific financial stability and audit documents are required for the algo vendor's empanelment?",
+          "why_unclear": "Excerpt 3 mentions 'all the documents / requirements' but does not list specific financial or audit documents, and Excerpt 1's net worth rule applies to members providing internet trading, not explicitly to algo vendors in this context."
+        }
+      ],
+      "citation_counts": {
+        "verified": 4,
+        "fixed": 0,
+        "repaired": 0,
+        "rejected": 0,
+        "removed": 0,
+        "moved": 0
+      },
+      "model_id": "groq-qwen3-27b",
+      "cost_usd": 0.020881599999999997,
+      "topics": [
+        "Empanelment criteria and provisional status without ISO certification",
+        "Mandatory security certifications and vulnerability assessments",
+        "Financial stability and audit requirements for vendors",
+        "Technical infrastructure and API security standards",
+        "Liability and indemnity obligations of algo providers"
+      ],
+      "queries": [
+        "provisional empanelment ISO certification within 3 months",
+        "criteria empanelment algo provider ISO 27001",
+        "VAPT report empanelment algo provider",
+        "security certification requirements algo vendor NSE",
+        "financial documents audit algo provider empanelment",
+        "net worth criteria algo vendor registration",
+        "static IP address mandatory algo provider",
+        "unique vendor client specific API key security",
+        "algo provider liability broker principal",
+        "indemnity clause third party service provider"
+      ],
+      "sources": [
+        "08:3",
+        "11:74",
+        "08:3",
+        "11:74",
+        "09:2",
+        "11:74",
+        "03:5",
+        "09:3",
+        "11:64",
+        "11:73",
+        "11:25",
+        "15:62",
+        "05:5",
+        "16:4",
+        "11:62",
+        "11:41",
+        "03:6",
+        "03:2",
+        "11:46",
+        "09:3",
+        "07:1",
+        "15:82",
+        "11:64",
+        "07:1",
+        "07:1"
+      ],
+      "mode": "topics",
+      "steps": [
+        {
+          "step": "analyse",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1202,
+          "output_tokens": 282,
+          "cost_usd": 0.0020896,
+          "latency_ms": 1534,
+          "retries": 1
+        },
+        {
+          "step": "draft 1",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 2254,
+          "output_tokens": 254,
+          "cost_usd": 0.0028192,
+          "latency_ms": 2770,
+          "retries": 0
+        },
+        {
+          "step": "draft 2",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 2132,
+          "output_tokens": 206,
+          "cost_usd": 0.0025296000000000003,
+          "latency_ms": 2570,
+          "retries": 0
+        },
+        {
+          "step": "draft 3",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1978,
+          "output_tokens": 222,
+          "cost_usd": 0.0024704,
+          "latency_ms": 1464,
+          "retries": 0
+        },
+        {
+          "step": "draft 4",
+          "model": "groq-qwen3-27b",
+          "status": "failed",
+          "input_tokens": 1903,
+          "output_tokens": 900,
+          "cost_usd": 0.0051224,
+          "latency_ms": 2666,
+          "retries": 0,
+          "note": "BadModelOutput: reply was cut off at max_output_tokens=900, raise it in the model config (finish_reason=length, reply starts: '{\\n  \"plan\": [\\n    {\\n      \"step\": \"Algo provider: Ensure the system authenticates client access to IBT / STWT / other API through two factor authentication.\",\\n      \"why",
+          "cause": "error"
+        },
+        {
+          "step": "draft 5",
+          "model": "groq-qwen3-27b",
+          "status": "failed",
+          "input_tokens": 1816,
+          "output_tokens": 900,
+          "cost_usd": 0.0050528000000000005,
+          "latency_ms": 2991,
+          "retries": 0,
+          "note": "BadModelOutput: reply was cut off at max_output_tokens=900, raise it in the model config (finish_reason=length, reply starts: '{\\n  \"plan\": [\\n    {\\n      \"step\": \"Algo provider: Execute an outsourcing contract with the Broker that clearly defines the activities being outsourced, including appropri",
+          "cause": "error"
+        },
+        {
+          "step": "check",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 512,
+          "output_tokens": 97,
+          "cost_usd": 0.0007976,
+          "latency_ms": 1236,
+          "retries": 0
+        }
+      ],
+      "dropped": [],
+      "incomplete": true,
+      "incomplete_reasons": [
+        "topics 4-5 failed: error"
+      ]
+    }
+  },
+  {
+    "id": "am_glide_path_dates",
+    "error": "",
+    "answer": {
+      "plan": [
+        {
+          "step": "Broker: The retail algo framework specified in the circular dated February 04, 2025, applies to the broker w.e.f. April 01, 2026.",
+          "why": "The SEBI glide path mandates that the framework becomes applicable for all stock brokers from this date.",
+          "citations": [
+            {
+              "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+              "page": 2,
+              "quote": "W.e.f. April 01, 2026, algo framework specified in circular dated February 04, 2025"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: The broker is barred from onboarding new retail clients for API based algo trading framework w.e.f. January 05, 2026.",
+          "why": "The broker failed to adhere to the milestone of participating in a mock session by January 03, 2026.",
+          "citations": [
+            {
+              "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+              "page": 2,
+              "quote": "Stock brokers, who fail to adhere to the above milestones, shall be barred from onboarding new retail clients"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Submit the product registration request for the retail algo through the online portal ENIT.",
+          "why": "Algo providers and brokers must provide requisite documents for product registration via the specified online portal.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 65,
+              "quote": "Algo provider seeking registration for new or any modifications User Interface and Algo Product registration shall provide the requisite documents through the online portal ENIT"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Include the product name with frontend writeup including password policy, version, segments, and exe/browser based details in the registration.",
+          "why": "User Interface registration requires specific details such as product name, password policy, version, and segments.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 65,
+              "quote": "Product name with frontend writeup including password policy, version, segments, exe / browser based etc."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide the URL details of the portal via which the service will be provided to investors.",
+          "why": "Registration requires the URL details of the portal used for service provision.",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 5,
+              "quote": "URL (details of portal) via which service will be provided to investors"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Provide a writeup on the basic Risk Management System (RMS) implemented.",
+          "why": "Registration requires a writeup on the basic Risk Management System implemented.",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 5,
+              "quote": "Writeup on the basic Risk Management System (RMS) implemented"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Submit an undertaking that any changes to the Algo post-registration will require re-registration.",
+          "why": "Registration requires an undertaking that changes to the Algo post-registration necessitate re-registration.",
+          "citations": [
+            {
+              "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+              "page": 7,
+              "quote": "Undertaking that in case there are any changes made to the Algo (as mentioned in Section 9 of this document) post registration, there will be a requirement of re-registration of the Algo."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Be fully responsible and liable for all orders emanating through their Client API / Vendor API systems.",
+          "why": "The broker acts as the principal and is liable for orders flowing through its API infrastructure.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 6,
+              "quote": "The brokers shall be fully responsible and liable for all orders emanating through their IBT / STWT / Client API / Vendor API systems."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Ensure that only clients who fulfil the eligibility criteria are permitted to use the Client API / Vendor API facility.",
+          "why": "It is the broker's responsibility to verify client eligibility before allowing access to the algo facility.",
+          "citations": [
+            {
+              "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+              "page": 6,
+              "quote": "It shall be the responsibility of the broker to ensure that only clients who fulfil the eligibility criteria are permitted to use the IBT / STWT / Client API / Vendor API facility."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Implement additional risk management parameters as they may consider appropriate.",
+          "why": "Brokers are permitted to set extra safeguards to manage risk in algo trading.",
+          "citations": [
+            {
+              "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+              "page": 33,
+              "quote": "The broker may provide for additional risk management parameters as they may consider appropriate."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Broker: Not be liable for non-execution of orders due to link or system failure at the client, broker, or exchange end.",
+          "why": "The client terms explicitly exclude broker liability for technical failures affecting order execution.",
+          "citations": [
+            {
+              "document": "07_NSE_2025-07-22_Annexure-9_Client-Terms.docx",
+              "page": 1,
+              "quote": "The Broker shall not be liable or responsible for non-execution of the orders of the client placed using the API/ALGO PROVIDER facility due to any link/system failure at the client/ Broker/ exchange(s) end."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Ensure the retail investor qualifies as a 'Tech-savvy Retail Investor' who develops their own algos using programming knowledge.",
+          "why": "The Static IP facility and specific retail algo provisions are intended only for this category of investor.",
+          "citations": [
+            {
+              "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+              "page": 1,
+              "quote": "is intended only for ‘Tech-savvy Retail Investors’ who develop their own algos using programming knowledge"
+            },
+            {
+              "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+              "page": 1,
+              "quote": "The Static IP is intended only for ‘Tech-savvy Retail Investors’ who develop their own algos using programming knowledge"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Register the algo with the Exchange through their broker only if it crosses the specified order per second threshold.",
+          "why": "Algos developed by tech-savvy retail investors themselves require registration only upon crossing the threshold.",
+          "citations": [
+            {
+              "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+              "page": 2,
+              "quote": "shall also be registered with the Exchange, through their broker, only if they cross the specified order per second threshold"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "step": "Client: Limit the use of the registered Algo to their family, defined as self, spouse, dependent children and dependent parents.",
+          "why": "The registered Algo is permitted to be used by such retail investors for their family but not for other investors.",
+          "citations": [
+            {
+              "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+              "page": 2,
+              "quote": "permitted to be used by such retail investors for their family (but not for other investors)"
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "not_allowed": [
+        {
+          "what": "Broker: Being liable for losses arising from unauthorized use of the API/ALGO PROVIDER facility at the client's end.",
+          "alternative": "The client is liable for any loss, liability or cost arising from unauthorized use of the facility at their end.",
+          "citations": [
+            {
+              "document": "07_NSE_2025-07-22_Annexure-9_Client-Terms.docx",
+              "page": 1,
+              "quote": "be liable for any loss, liability or cost whatsoever arising as a result of any unauthorized use of API/ALGO PROVIDER facility at the client’s end."
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "what": "Algo Provider: Providing Static IPs to retail clients under the guise of them being ‘Tech-savvy’ retail clients.",
+          "alternative": "Ensure Static IP is used only by genuine Tech-savvy Retail Investors who develop their own algos.",
+          "citations": [
+            {
+              "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+              "page": 1,
+              "quote": "some Algo Providers are providing Static IPs to retail clients, under the guise of them being ‘Tech-savvy’ retail clients"
+            }
+          ],
+          "unsupported": false
+        },
+        {
+          "what": "Client: Using the registered Algo for other investors outside the defined family unit.",
+          "alternative": "Restrict usage to self, spouse, dependent children and dependent parents.",
+          "citations": [
+            {
+              "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+              "page": 2,
+              "quote": "permitted to be used by such retail investors for their family (but not for other investors)"
+            }
+          ],
+          "unsupported": false
+        }
+      ],
+      "open_questions": [
+        {
+          "question": "What are the specific consequences or penalties for a broker that missed the 1 October 2025 implementation milestone and registered its first retail algo in December 2025?",
+          "why_unclear": "The provided excerpts (Excerpt 1, 2, 3, 4, 5) do not contain any text regarding the 1 October 2025 deadline, the specific implementation milestones for retail algo registration, or the consequences for missing these dates; Excerpt 1 discusses penalties for static IP undertakings, Excerpt 4 discusses RA records, and Excerpt 5 discusses commodity segment restrictions, none of which address the late registration scenario."
+        },
+        {
+          "question": "From when does the retail algo framework apply to a broker that applied in December 2025, and what are the specific consequences for missing the 1 October 2025 milestone?",
+          "why_unclear": "The provided excerpts detail the registration process and requirements but do not specify the applicability date for late registrants or the specific penalties/consequences for missing the 1 October 2025 milestone."
+        }
+      ],
+      "citation_counts": {
+        "verified": 18,
+        "fixed": 0,
+        "repaired": 0,
+        "rejected": 0,
+        "removed": 0,
+        "moved": 0
+      },
+      "model_id": "groq-qwen3-27b",
+      "cost_usd": 0.0268344,
+      "topics": [
+        "Applicability date and milestone compliance for late registration",
+        "Consequences of missing implementation milestones",
+        "Registration requirements for retail algo products",
+        "Broker responsibility and liability for algo execution",
+        "Technical infrastructure requirements for retail algos",
+        "Client eligibility and tech-savvy criteria"
+      ],
+      "queries": [
+        "retail algo framework applicability date milestones",
+        "broker not ready October 2025 registration December 2025",
+        "barred from onboarding new retail clients",
+        "penalties non-adherence retail algo guidelines",
+        "registration of algo product exchange",
+        "empanelment criteria algo providers ISO certification",
+        "brokers shall be principal liable",
+        "fully responsible and liable algo execution",
+        "static IP address mandatory hosting",
+        "unique vendor client specific API key",
+        "tech savvy client programming knowledge",
+        "undertaking non-adherence retail investors"
+      ],
+      "sources": [
+        "02:2",
+        "02:2",
+        "02:2",
+        "11:48",
+        "02:1",
+        "12:2",
+        "12:2",
+        "12:2",
+        "15:17",
+        "11:51",
+        "11:65",
+        "08:3",
+        "05:5",
+        "08:3",
+        "05:7",
+        "01:2",
+        "07:1",
+        "11:33",
+        "07:1",
+        "03:6",
+        "09:3",
+        "03:6",
+        "11:41",
+        "01:3",
+        "03:2",
+        "12:1",
+        "11:73",
+        "01:2",
+        "12:1",
+        "11:74"
+      ],
+      "mode": "topics",
+      "steps": [
+        {
+          "step": "analyse",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1204,
+          "output_tokens": 325,
+          "cost_usd": 0.0022632,
+          "latency_ms": 1595,
+          "retries": 0
+        },
+        {
+          "step": "draft 1",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1781,
+          "output_tokens": 296,
+          "cost_usd": 0.0026088,
+          "latency_ms": 1486,
+          "retries": 0
+        },
+        {
+          "step": "draft 2",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1816,
+          "output_tokens": 179,
+          "cost_usd": 0.0021688000000000002,
+          "latency_ms": 1391,
+          "retries": 0
+        },
+        {
+          "step": "draft 3",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 2206,
+          "output_tokens": 666,
+          "cost_usd": 0.0044288,
+          "latency_ms": 2589,
+          "retries": 0
+        },
+        {
+          "step": "draft 4",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1815,
+          "output_tokens": 621,
+          "cost_usd": 0.003936,
+          "latency_ms": 2153,
+          "retries": 0
+        },
+        {
+          "step": "draft 5",
+          "model": "groq-qwen3-27b",
+          "status": "failed",
+          "input_tokens": 1887,
+          "output_tokens": 900,
+          "cost_usd": 0.005109600000000001,
+          "latency_ms": 2937,
+          "retries": 0,
+          "note": "BadModelOutput: reply was cut off at max_output_tokens=900, raise it in the model config (finish_reason=length, reply starts: '{\\n  \"plan\": [\\n    {\\n      \"step\": \"Broker: Ensure system authenticates client access to IBT / STWT / other API through two factor authentication.\",\\n      \"why\": \"The imp",
+          "cause": "error"
+        },
+        {
+          "step": "draft 6",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1912,
+          "output_tokens": 631,
+          "cost_usd": 0.0040536,
+          "latency_ms": 2226,
+          "retries": 0
+        },
+        {
+          "step": "check",
+          "model": "groq-qwen3-27b",
+          "status": "ok",
+          "input_tokens": 1552,
+          "output_tokens": 256,
+          "cost_usd": 0.0022656000000000004,
+          "latency_ms": 1447,
+          "retries": 0
+        }
+      ],
+      "dropped": [],
+      "incomplete": true,
+      "incomplete_reasons": [
+        "topic 5 failed: error"
+      ]
+    }
+  }
+]
