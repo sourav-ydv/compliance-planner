@@ -1,0 +1,10 @@
+id,file,accuracy,quotes,rejected,claims,unbacked,quote_rejection_rate,hallucination_rate,quality,incomplete
+am_ra_call_recordings,answers_13dec_groq-qwen3-27b.json,0.8,11,0,10,0,0.0,0.0,0.8,0
+am_empanelment_iso,answers_13dec_groq-qwen3-27b_b.json,0.7143,4,0,4,0,0.0,0.0,0.7143,1
+am_glide_path_dates,answers_13dec_groq-qwen3-27b_b.json,1.0,18,0,17,0,0.0,0.0,1.0,1
+pl_broker_inhouse_algos,answers_13dec_groq-gpt-oss-20b_b.json,0.5714,27,2,24,2,0.0741,0.0784,0.5266,0
+pl_onboard_algo_vendor,answers_13dec_groq-gpt-oss-20b.json,0.0,11,0,10,1,0.0,0.0476,0.0,0
+pl_api_security_controls,answers_13dec_groq-gpt-oss-20b.json,0.5714,20,0,19,0,0.0,0.0,0.5714,0
+pl_tech_savvy_onboarding,answers_13dec_groq-gpt-oss-20b_b.json,0.3333,25,0,23,0,0.0,0.0,0.3333,1
+pl_ra_for_black_box,answers_13dec_groq-gpt-oss-20b_b.json,0.8,23,1,22,1,0.0435,0.0444,0.7645,0
+pl_existing_api_broker,answers_13dec_groq-gpt-oss-20b_b.json,0.0,21,3,14,3,0.1429,0.1714,0.0,1
